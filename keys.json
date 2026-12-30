@@ -1,0 +1,26 @@
+{
+  "layout:cerebro": {
+    "alt-1": "cerebro-views.space1",
+    "alt-2": "cerebro-views.space2",
+    "alt-3": "cerebro-views.space3",
+    "alt-4": "cerebro-views.space4",
+    "alt-5": "cerebro-views.space5",
+    "alt-6": "cerebro-views.space6",
+    "alt-7": "cerebro-views.space7",
+    "alt-8": "cerebro-views.space8",
+    "alt-9": "cerebro-views.space9",
+    "ctrl-1": "cerebro-views.space1",
+    "ctrl-2": "cerebro-views.space2",
+    "ctrl-3": "cerebro-views.space3",
+    "ctrl-4": "cerebro-views.space4",
+    "ctrl-5": "cerebro-views.space5",
+    "ctrl-6": "cerebro-views.space6",
+    "ctrl-7": "cerebro-views.space7",
+    "ctrl-8": "cerebro-views.space8",
+    "ctrl-9": "cerebro-views.space9",
+    "ctrl-f": "mod.open:cerebro-direct",
+    "ctrl-n": "cerebro-views.new-home",
+    "ctrl-shift-n": "cerebro-views.new-home",
+    "ctrl-shift-space": "cerebro-views.toggle"
+  }
+}

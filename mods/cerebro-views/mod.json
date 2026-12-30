@@ -1,0 +1,7 @@
+{
+  "place": "none",
+  "palette": [
+    { "title": "Agent Chat", "command": "cerebro-views.chat",
+      "words": "codex claude thread transcript" }
+  ]
+}
