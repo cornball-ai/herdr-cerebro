@@ -63,6 +63,6 @@ export default class Gallery extends Surface {
   }
 }
 
-const release = "0.0.1-dev81";
+const release = "0.0.1-dev82";
 import { useGalleryHelper } from './modes.js';
 useGalleryHelper();
