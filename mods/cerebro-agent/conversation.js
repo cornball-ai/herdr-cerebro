@@ -154,15 +154,17 @@ export function messageActions(item, capabilities = {}) {
   const primary = [], more = [];
   if (!item.locked && !item.tool) {
     if (capabilities.branch) more.push("Branch");
-    const copy = item.clipped ? "Copy excerpt" : "Copy";
+    const copy = item.clipped ? "Copy excerpt" : capabilities.copyImage ? "Copy text" : "Copy";
     if (item.bot) {
-      primary.push(copy);
+      primary.push(capabilities.copyImage ? "Copy image" : copy);
+      if (capabilities.copyImage) more.push(copy);
       if (capabilities.silence) primary.push("Silence");
       else if (capabilities.play) primary.push("Play");
       if (capabilities.reply) more.push("Reply");
     } else {
       if (capabilities.react) primary.push("React");
       if (capabilities.reply) primary.push("Reply");
+      if (capabilities.copyImage) more.push("Copy image");
       if (item.mine && capabilities.edit) more.push("Edit");
       more.push(copy);
     }
@@ -186,7 +188,8 @@ export function reactionTooltip(entry, toggle) {
   return names + "\n" + (entry.mine ? "Remove your reaction" : "React · Visible to Matrix servers");
 }
 
-const glyphs = { "Copy": "⧉", "Copy excerpt": "⧉", Play: "▶", Silence: "■", More: "•••", Reply: "↩", React: "☺" };
+const glyphs = { "Copy": "⧉", "Copy image": "⧉", "Copy excerpt": "⧉", Play: "▶", Silence: "■",
+  More: "•••", Reply: "↩", React: "☺" };
 
 // Keep the first call as the identity of a live group (Cerebro1). Native
 // snapshots contain one thread. Matrix also needs sender, run and time checks.
@@ -630,6 +633,8 @@ export class Conversation {
       this.expanded = null;
       if (label === "More") {
         this.expanded = item;
+      } else if (label === "Copy image") {
+        capabilities.copyImage(cx);
       } else if (label.startsWith("Copy")) {
         const value = label === "Copy link" ? matrixLink(capabilities.room,item.event)
           : label === "Copy thread link" ? matrixLink(capabilities.room,item.thread)
@@ -719,6 +724,8 @@ export class Conversation {
       ? !!item.text && item.text!==item.asset.name
       : (!audio && item.asset?.kind !== "file") || item.asset.name !== item.text);
     const stampText = Number.isFinite(time) ? (item.edit ? "edited · " : "") + clock(time) : "";
+    const footerTime = !audio || caption ? stampText : "";
+    const readers = capabilities?.readers;
     const reply = capabilities?.inThread && item.thread
       ? (item.reply?.topic && !item.reply.explicit ? null : item.reply)
       : replyPreview(item.reply, capabilities?.topic);
@@ -741,8 +748,10 @@ export class Conversation {
       .when(caption && !capabilities?.transcript, el =>
         el.child(messageBody(JSON.stringify(["body",scope,item.event || item.rowId || index,item.edit]),
           item,ink,this,highlight,width)))
-      .when(!!stampText && (!audio || caption), el => el.child(h_flex().justify_end().text_size(11)
-        .opacity(0.7).child(stampText)));
+      .when(!!footerTime || !!readers,el=>el.child(h_flex().justify_end().items_center().gap(6)
+        .when(readers!==undefined,line=>line.min_h(18))
+        .when(!!footerTime,line=>line.child(div().text_size(11).opacity(0.7).child(footerTime)))
+        .when(!!readers,line=>line.child(readers))));
     let body = bubble;
     if (item.reactions?.length) {
       body = v_flex().max_w(width).min_w(0)

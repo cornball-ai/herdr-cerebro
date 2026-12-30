@@ -3,6 +3,125 @@
 
 import { div, image, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
+import { openOverlay, closeOverlay, notify } from "herdr";
+
+// Read only pictures produced by the Matrix worker. No URL or file path
+// from an event becomes an image source or a clipboard argument.
+function displayPicture(pic) {
+  return typeof pic?.file==="string" && /^[a-f0-9-]{36}\.png$/.test(pic.file) &&
+    Number.isInteger(pic.w) && pic.w>0 && pic.w<=4096 &&
+    Number.isInteger(pic.h) && pic.h>0 && pic.h<=4096;
+}
+
+export function imageSize(pic, size, zoom=1) {
+  const w=Math.max(1,size.width/zoom), h=Math.max(1,size.height/zoom);
+  const scale=Math.min(w/pic.w,h/pic.h,2);
+  return {w:Math.max(1,Math.floor(pic.w*scale)), h:Math.max(1,Math.floor(pic.h*scale))};
+}
+
+export function openPicture(photo,menu=false) {
+  const box=menu ? {kind:"popup", width:168} :
+    {kind:"dialog", frame:"none", modal:true, width:1, height:1};
+  openOverlay({mod:"cerebro-direct", ...box, props:{photo,menu}});
+}
+
+// Only ask for more pixels after a click. The normal bubble stays mounted
+// at its old size, including when the original is a very tall screenshot.
+function requestPicture(cx,call,photo,copy,done,until=Date.now()+35000,delay=180) {
+  cx.spawn(async cx=>{
+    try {
+      const reply=await call("--panel",copy ? "copy-image" : "view-image",...photo.place,photo.id);
+      if (!copy && reply.loading && Date.now()<until) {
+        cx.timer.after(delay,cx=>requestPicture(cx,call,photo,false,done,until,Math.min(1200,delay*2)));
+        return;
+      }
+      if (copy ? reply.copied!==true : !displayPicture(reply.picture))
+        throw Error("Could not load this image. Try again.");
+      done(cx,reply);
+    } catch (e) {
+      done(cx,null,e.message || "Could not load this image.");
+    }
+  });
+}
+
+function copyResult(reply) {
+  return reply.preview ? "Preview copied" : "Image copied";
+}
+
+export function copyPicture(cx,call,photo) {
+  requestPicture(cx,call,photo,true,(_,reply,error)=>{
+    notify({title:error || copyResult(reply),level:error ? "error" : "info",timeout:error ? 4500 : 1400});
+  });
+}
+
+export class PictureView {
+  constructor({overlay,photo,menu},call,cx) {
+    this.overlay=overlay;
+    this.photo=photo;
+    this.menu=menu;
+    this.call=call;
+    this.focus=cx.focus_handle();
+    this.pic=displayPicture(photo.picture) ? photo.picture : null;
+    this.size={width:0,height:0};
+    cx.timer.after(1,()=>this.focus.focus());
+    if (!this.pic) {
+      this.status="Image unavailable. Refresh the room.";
+      return;
+    }
+    if (menu || !this.pic.larger) return;
+    this.status="Loading full size…";
+    requestPicture(cx,call,photo,false,(cx,reply,error)=>{
+      if (reply) this.pic=reply.picture;
+      if (!this.copying) this.status=error || "";
+      cx.notify();
+    });
+  }
+  copy(cx) {
+    if (this.copying) return;
+    this.copying=true;
+    this.status="Copying…";
+    cx.notify();
+    requestPicture(cx,this.call,this.photo,true,(cx,reply,error)=>{
+      this.copying=false;
+      this.status=error || copyResult(reply);
+      if (this.menu && !error) {
+        closeOverlay(this.overlay);
+        notify({title:this.status,timeout:1400});
+      } else cx.notify();
+    });
+  }
+  render(t,zoom) {
+    const close=()=>closeOverlay(this.overlay);
+    const root=v_flex().min_w(0).min_h(0).text_size(14).track_focus(this.focus)
+      .on_key_down((e,cx)=>{
+        if (e.key==="escape") close();
+        else if (e.key==="c" && (e.modifiers.control || e.modifiers.platform)) this.copy(cx);
+        else return;
+        cx.stop_propagation();
+      });
+    const button=(id,label,action)=>h_flex().id(id).px(12).h(34).flex_none().items_center()
+      .cursor_pointer().rounded(7).accessibility_label(label)
+      .hover(el=>el.bg(this.menu ? t.hover : "#34373c"))
+      .on_click((_,cx)=>{cx.stop_propagation();action(cx);}).child(label);
+    const copy=button("copy-image","Copy image",cx=>this.copy(cx)).tooltip("Copy image (Ctrl+C)");
+    if (this.menu) return root.w_full().p(5).bg(t.raised).text_color(t.foreground)
+      .child(copy).child(button("view-image","View image",()=>{close();openPicture(this.photo);}))
+      .when(!!this.status,el=>el.child(div().p(6).text_size(12).child(this.status)));
+    const size=this.pic && imageSize(this.pic,this.size,zoom);
+    return root.size_full().bg("#111214").text_color("#ffffff")
+      .child(h_flex().w_full().flex_none().items_center().p(6).gap(6)
+        .child(div().flex_1().min_w(0).pl(9).truncate().child(this.status || ""))
+        .child(copy).child(button("close-image","Close",close).tooltip("Close (Esc)")))
+      .child(h_flex().id("image-stage").w_full().min_h(0).flex_1().overflow_hidden()
+        .items_center().justify_center().on_size_change((s,cx)=>{
+          if (s.width!==this.size.width || s.height!==this.size.height) {
+            this.size=s; cx.notify();
+          }
+        }).on_click(close)
+        .when(!!this.pic,el=>el.child(image("private-room/previews/"+this.pic.file)
+          .w(size.w).h(size.h).flex_none())));
+  }
+}
 
 function clock(n) {
   const s = Math.max(0, Math.floor(n || 0));
@@ -73,7 +192,8 @@ export function callPictures(frames, paneWidth, t) {
 // Tokens refer only to media discovered by the reader in this room.
 // Pause polling when a panel goes away. The worker also expires idle players.
 export class Media {
-  constructor(call, resized) {
+  constructor(call, resized, showPicture) {
+    this.showPicture=showPicture;
     this.resized = resized;
     this.call = call;
     this.states = new Map();
@@ -379,11 +499,13 @@ export class Media {
       if (s.loading && !a.card) card.child(div().text_color(t.muted).text_size(12).child("Loading preview…"));
       return row.child(card);
     }
-    if (s.picture) {
-      const big = this.large === a.id;
-      return (big ? v_flex().min_w(0) : row).child(div().id("pic-"+a.id).cursor_pointer().on_click((_,cx)=>{
-        this.large=big ? null : a.id; this.resized(cx); cx.notify();
-      }).child(picture(s.picture,big ? Math.max(90,width-36) : w, big ? 610 : 330)));
+    if (a.kind==="image" && s.picture) {
+      return row.child(div().id("pic-"+a.id).cursor_pointer().tooltip("View image")
+        .on_mouse_down("right",(_,cx)=>{
+          cx.stop_propagation(); this.showPicture(a.id,s.picture,true);
+        }).on_click((_,cx)=>{
+          cx.stop_propagation(); this.showPicture(a.id,s.picture,false);
+        }).child(picture(s.picture,w)));
     }
     const video = a.kind === "video";
     if (video && this.active === a.id) {

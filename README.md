@@ -31,19 +31,19 @@ another machine or under a separate OS account.
 Open Herdr App once to create its profile. Finish any calls, uploads and
 sign-ins, then quit Herdr App and Cerebro. Keep Herdr Core running.
 
-## Install 0.0.1-dev79
+## Install 0.0.1-dev81
 
 Sign in to GitHub with the account that has release access. For a
 private preview, accept the invitation first. GitHub may show 404 until then.
 
-1. Download **herdr-cerebro-0.0.1-dev79-linux-x86_64.tar.gz** and **SHA256SUMS**
-   from [Releases](https://github.com/cornball-ai/herdr-cerebro/releases/tag/v0.0.1-dev79)
+1. Download **herdr-cerebro-0.0.1-dev81-linux-x86_64.tar.gz** and **SHA256SUMS**
+   from [Releases](https://github.com/cornball-ai/herdr-cerebro/releases/tag/v0.0.1-dev81)
    into the same folder. Open a terminal in that folder.
 2. Check the download, extract it to a new directory and preview the changes.
 
 ```sh
-pkg=herdr-cerebro-0.0.1-dev79-linux-x86_64.tar.gz
-dest="$HOME/.local/opt/herdr-cerebro-0.0.1-dev79"
+pkg=herdr-cerebro-0.0.1-dev81-linux-x86_64.tar.gz
+dest="$HOME/.local/opt/herdr-cerebro-0.0.1-dev81"
 grep -F "  $pkg" SHA256SUMS | sha256sum -c - &&
   mkdir -p "$HOME/.local/opt" &&
   mkdir "$dest" &&
@@ -56,7 +56,7 @@ grep -F "  $pkg" SHA256SUMS | sha256sum -c - &&
    of files the installer replaces.
 
 ```sh
-"$HOME/.local/opt/herdr-cerebro-0.0.1-dev79/herdr-cerebro/cerebro" --install-herdr --backup
+"$HOME/.local/opt/herdr-cerebro-0.0.1-dev81/herdr-cerebro/cerebro" --install-herdr --backup
 ```
 
 Keep the extracted directory in place. Cerebro uses its media and agent tools.
@@ -110,7 +110,7 @@ Start Herdr and switch layouts. Matrix settings will show setup instructions.
   want it.
 
 ```sh
-"$HOME/.local/opt/herdr-cerebro-0.0.1-dev79/herdr-cerebro/cerebro" --uninstall-herdr
+"$HOME/.local/opt/herdr-cerebro-0.0.1-dev81/herdr-cerebro/cerebro" --uninstall-herdr
 ```
 
 The release also includes the matching source and Linux build materials.

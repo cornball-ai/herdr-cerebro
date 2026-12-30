@@ -13,7 +13,7 @@ import { groupReplies, pageAnchor, threadDraftKey, threadSummary, roomThreads, s
 import { chatPane, callTools, CallPreview, findRequested, confirmation, liveCaptions, ReadMarker } from "./pane.js";
 import { RoomCreator } from "./create.js";
 import { MemberCard } from "./member.js";
-import { Media, callPictures } from "./media.js";
+import { Media, PictureView, callPictures, copyPicture, openPicture } from "./media.js";
 import { avatar, senderAvatar } from "./avatar.js";
 import { Conversation, messageDraft, composeHint, roomDate, roomMatches, bubbleColors } from "./conversation.js";
 
@@ -30,6 +30,10 @@ async function runHelper(args, timeout=12000) {
 
 export default class Direct extends View {
   init(_, cx) {
+    if (props()?.overlay && props().photo) {
+      this.photo=new PictureView(props(),call,cx);
+      return;
+    }
     this.view = new Conversation(true);
     this.roomView = this.view;
     this.threadView = new Conversation(true);
@@ -50,7 +54,7 @@ export default class Direct extends View {
           this.view.scrollToEnd(); cx.notify();
         }
       });
-    });
+    },(id,picture,menu)=>openPicture({id,picture,place:this.place},menu));
     this.reactionFocus = cx.focus_handle();
     this.echoes=new ReactionEchoes();
     this.data = {};
@@ -261,6 +265,7 @@ export default class Direct extends View {
         this.error = "";
         if (result.same) {
           this.data.photos = result.photos;
+          this.data.readers = result.readers;
           this.data.topics = result.topics;
           this.data.offline = result.offline;
           this.data.call = result.call;
@@ -613,9 +618,23 @@ export default class Direct extends View {
     });
     return true;
   }
+  readers(item,d,t) {
+    const receipt=!item.locked && d.readers?.[item.event];
+    if (!receipt?.count) return null;
+    const faces=receipt.people.slice(0,3);
+    const rest=receipt.count-faces.length;
+    const names=receipt.people.map(p=>p.name).join(", ");
+    const extra=receipt.count-receipt.people.length;
+    const tip="Seen by "+(names ? names+(extra>0 ? " and "+extra+" more" : "") : receipt.count);
+    return h_flex().id("seen-"+item.event).items_center().gap(2).flex_none()
+      .tooltip(tip).accessibility_label(tip)
+      .children(faces.map(p=>senderAvatar(p.name,d.photos?.[p.id],t,18)))
+      .when(rest>0,el=>el.child(div().text_size(11).child(faces.length ? "+"+rest : tip)));
+  }
   threadPreview(t,row,children,index) {
     const {count,preview} = threadSummary(children);
     const caption = count + " · " + preview;
+    const readers=this.readers(children.at(-1),this.data,t);
     return h_flex().w_full().pt(3).pb(6)
       .when(row.mine,el=>el.justify_end())
       .when(!row.mine && !this.data.peer,el=>el.pl(40))
@@ -627,6 +646,7 @@ export default class Direct extends View {
         .child(div().flex_none().text_color(t.accent).font_semibold().child(count))
         .child(div().flex_none().w(1).h(15).bg(t.muted))
         .child(div().min_w(0).truncate().child(preview))
+        .when(!!readers,el=>el.child(readers))
         .child(div().flex_none().text_size(17).child("›")));
   }
   accessory(t) {
@@ -794,8 +814,15 @@ export default class Direct extends View {
         .when(list.length > this.limit, el => el.child(this.view.button("more","More rooms",
           (_, cx) => { this.limit += 60; cx.notify(); }, t))));
   }
+  imageCopy(item) {
+    const asset=item.asset;
+    if (asset?.kind!=="image" || !this.media.states.get(asset.id)?.picture) return;
+    const place=this.place;
+    return cx=>copyPicture(cx,call,{place,id:asset.id});
+  }
   render(cx) {
     const t = theme();
+    if (this.photo) return this.photo.render(t,settings().zoom || 1);
     const shown = this.shown(true);
     this.visibleInput=shown && !this.data.items ? undefined : null;
     const d = !shown ? {} : this.reaction ? {...this.data,
@@ -895,7 +922,7 @@ export default class Direct extends View {
         !d.items ? "Opening conversation…" : "No recent messages."),
       showSenders: !d.peer,
       capabilities: item => ({
-        room:d.room, ...this.capabilities(item),
+        room:d.room, ...this.capabilities(item), copyImage:this.imageCopy(item),
         transcript:this.transcriptCard(t,d,item),
         inThread:!!this.thread,
         thread:grouped && !this.thread && !item.thread && item.event && d.compose && !d.offline &&
@@ -908,6 +935,7 @@ export default class Direct extends View {
           this.member=new MemberCard(this,call,d,item);
           cx.notify();
         }),
+        readers:this.readers(item,d,t),
         avatar: name => senderAvatar(name, d.photos?.[item.sender], t),
         attachment: item.asset && ((width,style) =>
           this.media.render(item.asset,t,width,this.view.paneHeight,style))
@@ -941,7 +969,9 @@ export default class Direct extends View {
           showSenders:!d.peer,threads:{...main.threads,summaries:this.roomGroup.summaries},
           capabilities:item=>({
             transcript:this.transcriptCard(t,d,item),
+            readers:this.readers(item,d,t),
             avatar:name=>senderAvatar(name,d.photos?.[item.sender],t),
+            copyImage:this.imageCopy(item),
             attachment:item.asset && ((w,style)=>
               this.media.render(item.asset,t,w,this.roomView.paneHeight,style))
           })};
