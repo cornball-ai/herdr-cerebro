@@ -26,12 +26,12 @@ function thumb(file, size) {
 }
 
 // The room header already carries the bridge badge. Identify the author here.
-export function senderAvatar(name, file, t) {
+export function senderAvatar(name, file, t, size=32) {
   const photo = typeof file === "string" &&
     /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}\.png$/.test(file) &&
-    image("private-room/previews/" + file).size(32).rounded_full();
-  return h_flex().size(32).flex_none().rounded_full().items_center().justify_center()
-    .bg(t.selected).text_color(t.foreground).text_size(12).font_semibold()
+    image("private-room/previews/" + file).size(size).rounded_full();
+  return h_flex().size(size).flex_none().rounded_full().items_center().justify_center()
+    .bg(t.selected).text_color(t.foreground).text_size(size<24 ? 9 : 12).font_semibold()
     .child(photo || EMOJI.exec(name)?.[0] || initials(name));
 }
 
