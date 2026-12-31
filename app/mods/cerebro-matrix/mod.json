@@ -1,0 +1,9 @@
+{
+  "place": "none",
+  "overlay": { "kind": "dialog", "width": 880 },
+  "palette": [
+    { "title": "Matrix settings", "command": "mod.open",
+      "args": { "name": "cerebro-matrix" }, "group": "Matrix",
+      "words": "add account server login sign in switch accounts link previews verify device verification emoji" }
+  ]
+}

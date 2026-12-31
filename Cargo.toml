@@ -1,0 +1,129 @@
+# SPDX-FileCopyrightText: 2026-Present cornball.ai
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+[workspace]
+resolver = "2"
+members = [
+    "app",
+    "desktop",
+    "desktop/crates/ghostty-sys",
+    "desktop/crates/herdr-shell",
+    "crates/agent-chat",
+    "crates/replide",
+    "crates/cerebro-core",
+    "crates/cerebro-matrix",
+    "crates/cerebro-media",
+    "crates/launcher",
+    "matrix/crates/app",
+    "matrix/crates/core",
+    "matrix/crates/media",
+    "matrix/crates/platform",
+]
+default-members = ["app"]
+exclude = [
+    "vendor/rquickjs-compat",
+    "vendor/llrt_crypto",
+    "vendor/gpui-kit",
+    "vendor/gpui-pre",
+    "vendor/gpui-pre-wgpu",
+    "vendor/gpui-pre-apple",
+    "vendor/gpui-pre-linux",
+    "vendor/gpui-pre-macos",
+    "vendor/gpui-pre-windows",
+    "vendor/quickjs-jit-runtime",
+    "vendor/zed-xim",
+    "vendor/xim-ctext",
+    "matrix/vendor/gpui-component-0.11.0",
+    "matrix/vendor/libwebrtc-0.4.0",
+    "matrix/vendor/webrtc-sys-0.3.53",
+]
+
+[workspace.package]
+edition = "2024"
+rust-version = "1.99"
+publish = false
+
+[workspace.dependencies]
+matrix-sdk = { version = "=0.20.1", features = ["bundled-sqlite"] }
+matrix-sdk-crypto = { version = "=0.20.1", default-features = false }
+matrix-sdk-ui = "=0.20.1"
+async-stream = "0.3"
+futures-util = "0.3"
+thiserror = "2"
+tokio = { version = "1", features = ["macros", "time", "rt-multi-thread", "fs", "net", "io-util", "sync"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+directories = "6"
+uuid = { version = "1", features = ["v4", "serde"] }
+zeroize = "1"
+url = "2"
+jiff = { version = "1", default-features = false }
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+unused_must_use = "deny"
+
+# herdr-shell's LLRT modules must share its quickjs-jit VM.
+[patch.crates-io]
+gpui-base = { path = "vendor/gpui-kit/crates/base" }
+gpui-component = { path = "matrix/vendor/gpui-component-0.11.0" }
+libwebrtc = { path = "matrix/vendor/libwebrtc-0.4.0" }
+webrtc-sys = { path = "matrix/vendor/webrtc-sys-0.3.53" }
+# HERDR: production frame capture without test-support dependencies.
+gpui-pre = { path = "vendor/gpui-pre" }
+gpui-pre-wgpu = { path = "vendor/gpui-pre-wgpu" }
+gpui-pre-apple = { path = "vendor/gpui-pre-apple" }
+rquickjs = { path = "vendor/rquickjs-compat" }
+# Our copy: an idle window stops waking every vsync (patches marked HERDR:).
+gpui-pre-macos = { path = "vendor/gpui-pre-macos" }
+# Our copy: snapping a maximized window to a half kept its old size (HERDR:).
+gpui-pre-linux = { path = "vendor/gpui-pre-linux" }
+# HERDR: XIM's Latin-1/COMPOUND_TEXT must decode without panicking.
+zed-xim = { path = "vendor/zed-xim" }
+xim-ctext = { path = "vendor/xim-ctext" }
+# Our copy: Windows completes dead keys through native text input (HERDR:).
+gpui-pre-windows = { path = "vendor/gpui-pre-windows" }
+
+# Our copy: the JIT copied all its call feedback on every refresh scan and
+# threw it away, ~40% of the main thread with a mod of many small
+# object-returning functions (longbridge/quickjs-jit#38, HERDR:).
+[patch."https://github.com/longbridge/quickjs-jit"]
+quickjs-jit-runtime = { path = "vendor/quickjs-jit-runtime" }
+
+# Remove when Herdr's QuickJS stdlib accepts stable rsa (RUSTSEC-2023-0071).
+[patch."https://github.com/awslabs/llrt"]
+llrt_crypto = { path = "vendor/llrt_crypto" }
+
+# With --target (CI builds Intel Macs on Apple Silicon), stripping a macOS
+# proc-macro loses what rustc loads from it: "can't find crate". Build-time
+# code only; the app itself is still stripped.
+[profile.release.build-override]
+strip = "none"
+
+[profile.dev.package."*"]
+opt-level = 2
+
+# The portable preview also ships from this profile. rust-embed otherwise
+# opens icons from the builder's Cargo registry at runtime.
+[profile.dev.package.gpui-kit-assets]
+debug-assertions = false
+opt-level = 2
+
+# Its Filenames enum must match the mode of the generated icon reader.
+[profile.dev.package.rust-embed]
+debug-assertions = false
+opt-level = 2
+
+# Workspace members are excluded from `"*"`; keep the mod runtime optimized in dev/sandbox builds.
+[profile.dev.package.herdr-shell]
+opt-level = 2
+
+# These were optimized as path dependencies in the previous desktop build.
+[profile.dev.package.twayblade-core]
+opt-level = 2
+[profile.dev.package.twayblade-media]
+opt-level = 2
+[profile.dev.package.twayblade-platform]
+opt-level = 2
+[profile.dev.package.twayblade]
+opt-level = 2

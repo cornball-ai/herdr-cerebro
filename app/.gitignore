@@ -1,0 +1,6 @@
+/target/
+/dist/
+*.draft
+*.sqlite*
+*.rds
+/private-room/

@@ -1,0 +1,41 @@
+[package]
+name = "cerebro"
+version = "0.0.1-dev82"
+default-run = "cerebro"
+edition = "2024"
+rust-version = "1.99"
+publish = false
+license = "AGPL-3.0-or-later"
+
+[features]
+default = ["matrix", "agent-chat"]
+replide = ["dep:replide"]
+matrix = ["dep:cerebro-matrix"]
+nvenc = ["matrix", "cerebro-matrix/nvenc"]
+agent-chat = ["dep:agent-chat", "cerebro-matrix?/mirror"]
+
+[dependencies]
+replide = { path = "../crates/replide", optional = true }
+cerebro-core = { path = "../crates/cerebro-core" }
+cerebro-matrix = { path = "../crates/cerebro-matrix", optional = true }
+agent-chat = { path = "../crates/agent-chat", features = ["reader"], optional = true }
+serde_json.workspace = true
+
+[dev-dependencies]
+uuid.workspace = true
+
+[[bin]]
+name = "cerebro-agent-reader"
+path = "src/bin/cerebro-agent-reader.rs"
+required-features = ["agent-chat"]
+
+[lints.rust]
+unsafe_code = "forbid"
+unused_must_use = "deny"
+
+[lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"
+dbg_macro = "deny"
+todo = "deny"
+unimplemented = "deny"

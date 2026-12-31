@@ -9,12 +9,14 @@ Add Matrix rooms and Agent Chat to the Herdr App you already use.
 Cerebro adds a layout to your profile. Switch back to your usual layout
 whenever you like.
 
+[Install on Linux](#before-you-start) · [Build from source](BUILD.md#build-the-linux-bundle) ·
+[Rust workspace](Cargo.toml) · [Herdr layout](RECIPE.md)
+
 ![Cerebro in Herdr with a sample Matrix room](preview.png)
 
-This repository contains the [Herdr layout](RECIPE.md) and its five mods.
-The installer below adds both the layout and its matching Rust tools. If you
-already copied this layout, use the same installer to enable Matrix and
-Agent Chat. A copy alone shows setup instructions.
+The installer adds the layout, five mods and their Rust helpers to your
+existing Herdr profile. If you copied the layout from the Gallery, run
+the installer to enable Matrix and Agent Chat.
 
 ## Before you start
 
@@ -115,5 +117,32 @@ Start Herdr and switch layouts. Matrix settings will show setup instructions.
 "$HOME/.local/opt/herdr-cerebro-0.0.1-dev82/herdr-cerebro/cerebro" --uninstall-herdr
 ```
 
-The release also includes the matching source and Linux build materials.
-The installed package includes the license and third-party notices.
+## Source and contributions
+
+Clone this repository to build Cerebro or submit a pull request.
+
+```sh
+git clone https://github.com/cornball-ai/herdr-cerebro.git
+cd herdr-cerebro
+cargo test --locked -p cerebro-core --no-default-features
+```
+
+The [build guide](BUILD.md#build-the-linux-bundle) covers Linux dependencies,
+WebRTC and packaging. Start with the [Rust CLI](app/src/main.rs),
+[Matrix worker](crates/cerebro-matrix/src), [Matrix client](matrix/crates/core/src),
+[Agent Chat](crates/agent-chat/src) or [media player](crates/cerebro-media/src).
+
+Edit the [mods](app/mods) and [shared UI](app/shared) under `app/`.
+The [Gallery files at the repo root](BUILD.md#share-the-herdr-layout)
+come from the Rust installer.
+
+For the original dev82 release, use
+[source-dev82.tar.gz][source] and the [Linux build materials][materials].
+The dev82 tag predates the Rust import. Its automatic GitHub archives
+contain only the Gallery files.
+
+[source]: https://github.com/cornball-ai/herdr-cerebro/releases/download/v0.0.1-dev82/source-dev82.tar.gz
+[materials]: https://github.com/cornball-ai/herdr-cerebro/releases/download/v0.0.1-dev82/cerebro-linux-materials.tar.gz
+
+Cerebro uses [AGPL-3.0-or-later](LICENSE). See the
+[third-party notices](BUILD.md#license-and-notices) for imported code.

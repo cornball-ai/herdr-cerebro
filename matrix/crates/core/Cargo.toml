@@ -1,0 +1,39 @@
+[package]
+name = "twayblade-core"
+version = "0.1.1-rc.15"
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license = "MIT"
+
+[dependencies]
+image = { version = "=0.25.10", default-features = false, features = ["png", "jpeg", "webp", "gif"] }
+mime = "=0.3.18"
+mime_guess = "=2.0.5"
+imbl = "=7.0.2"
+matrix-sdk = { workspace = true, features = ["markdown", "experimental-send-custom-to-device"] }
+matrix-sdk-ui.workspace = true
+ruma-html = "=0.10.0"
+tracing = "0.1"
+async-stream.workspace = true
+futures-util.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+url.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+directories.workspace = true
+uuid.workspace = true
+zeroize.workspace = true
+twayblade-platform = { path = "../platform" }
+
+base64 = "=0.22.1"
+getrandom = "=0.4.3"
+twayblade-media = { path = "../media" }
+
+[dev-dependencies]
+twayblade-media = { path = "../media", features = ["evidence"] }
+tokio = { workspace = true, features = ["process"] }
+
+[lints]
+workspace = true

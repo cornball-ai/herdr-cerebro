@@ -1,0 +1,46 @@
+[package]
+name = "twayblade"
+version = "0.1.1-rc.14"
+description = "Native Matrix client with encrypted messages and calls"
+homepage = "https://github.com/zerw0/twayblade"
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license = "MIT"
+
+[features]
+nvenc = ["twayblade-media/nvenc"]
+capture = ["gpui-kit/test-support"]
+
+[lib]
+name = "cerebro_matrix"
+path = "src/host.rs"
+
+[dependencies]
+agent-chat = { path = "../../../crates/agent-chat" }
+gpui-kit = "=0.11.0"
+twayblade-core = { path = "../core" }
+twayblade-platform = { path = "../platform" }
+twayblade-media = { path = "../media" }
+tokio.workspace = true
+futures-util.workspace = true
+jiff = { workspace = true, features = ["tz-system", "tzdb-zoneinfo", "tzdb-bundle-platform"] }
+zeroize.workspace = true
+thiserror.workspace = true
+emojis = "=0.9.1"
+unicode-segmentation = "=1.13.3"
+directories.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+url.workspace = true
+tracing = "0.1"
+image = { version = "0.25", default-features = false, features = ["png", "tiff", "bmp"] }
+
+[dev-dependencies]
+matrix-sdk.workspace = true
+
+[lints]
+workspace = true
+
+[build-dependencies]
+embed-resource = "=3.0.12"

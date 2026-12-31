@@ -1,0 +1,8 @@
+{
+  "place": "none",
+  "palette": [
+    { "title": "Choose agent thread", "command": "tab.new",
+      "args": { "name": "Agent Chat", "mod": "cerebro-agent" },
+      "words": "codex claude thread transcript" }
+  ]
+}
