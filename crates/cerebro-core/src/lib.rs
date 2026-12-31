@@ -126,7 +126,11 @@ pub fn app_home() -> Result<PathBuf> {
 fn managed_home() -> Result<PathBuf> {
     BaseDirs::new()
         .map(|b| b.config_dir().join("cerebro/herdr"))
-        .ok_or(IO)
+        .ok_or(if cfg!(windows) {
+            "Windows could not locate your user profile and AppData folders."
+        } else {
+            IO
+        })
 }
 pub fn ensure(dir: &Path) -> Result<()> {
     let mut builder = fs::DirBuilder::new();

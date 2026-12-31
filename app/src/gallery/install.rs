@@ -32,9 +32,10 @@ fn read(path: &Path) -> Result<Option<Vec<u8>>> {
             {
                 use std::io::Read;
                 let mut data = Vec::new();
-                cerebro_core::windows::open_regular(path)?
+                cerebro_core::windows::open_regular(path)
+                    .map_err(|_| "Could not verify a Herdr file. Check its permissions and links.")?
                     .read_to_end(&mut data)
-                    .map_err(|_| IO)?;
+                    .map_err(|_| "Could not read the existing Herdr file.")?;
                 Ok(Some(data))
             }
             #[cfg(unix)]
@@ -345,12 +346,13 @@ pub(super) fn apply(home: &Path, options: &Options) -> Result<()> {
     if options.remove {
         return remove::uninstall(home, options, &record, old.ok_or(IO)?);
     }
-    let mut wanted = files::content()?;
-    let exe = env::current_exe().map_err(|_| IO)?;
+    let mut wanted = files::content().map_err(|_| "Could not prepare the bundled Herdr layout.")?;
+    let exe = env::current_exe().map_err(|_| "Could not locate the Cerebro executable.")?;
     let open = exe.with_file_name(cerebro_core::package_entry());
     super::package(&open)?;
     wanted.insert(super::LAUNCHER.into(), files::bytes(&json!(open))?);
-    wanted.insert(HELPER.into(), fs::read(exe).map_err(|_| IO)?);
+    let helper = fs::read(exe).map_err(|_| "Could not read the Cerebro executable.")?;
+    wanted.insert(HELPER.into(), helper);
     wanted.insert(
         MARKER.into(),
         files::bytes(&json!({"version":VERSION,"home":home}))?,

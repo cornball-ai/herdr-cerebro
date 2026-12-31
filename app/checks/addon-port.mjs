@@ -26,11 +26,24 @@ test("the installed add-on can find both helpers and revoke its copy", t => {
   const helper = join(profile, "private-room", "helper"+suffix);
   const main = join(profile, "layouts", "main.json");
   const keys = join(profile, "keys.json");
+  const hosted = process.env.RUNNER_ENVIRONMENT==="github-hosted";
   const env = {
     HOME:root, TMPDIR:root, XDG_RUNTIME_DIR:root, HERDR_APP_HOME:profile,
     PATH:windows ? root : "/usr/bin:/bin", XDG_CONFIG_HOME:join(root, "config"),
-    USERPROFILE:root, TEMP:root, TMP:root, SystemRoot:process.env.SystemRoot
+    TEMP:root, TMP:root, SystemRoot:process.env.SystemRoot
   };
+  if (windows) {
+    // SHGetKnownFolderPath verifies that the user's AppData folders exist.
+    // Preserve the hosted runner's Windows paths. For a local test give
+    // the synthetic user an actual profile tree. Herdr stays isolated.
+    const account = hosted ? process.env.USERPROFILE : root;
+    env.USERPROFILE = account;
+    env.APPDATA = hosted ? process.env.APPDATA : join(account,"AppData","Roaming");
+    env.LOCALAPPDATA = hosted ? base : join(account,"AppData","Local");
+    if (!hosted) {
+      for (const dir of [env.APPDATA,env.LOCALAPPDATA]) mkdirSync(dir,{recursive:true});
+    }
+  }
   const run = (program, ...args) => execFileSync(program, args, {
     cwd:root, env, encoding:"utf8", stdio:"pipe", timeout:60000
   }).trim();
@@ -79,9 +92,8 @@ test("the installed add-on can find both helpers and revoke its copy", t => {
     assert.match(run(exe,"--install-herdr","--home",alias),/\b0 file changes/);
     assert.throws(() => run(helper,"--gallery-check",version,root));
   }
-  // Windows uses a known folder, even with USERPROFILE overridden.
-  // Exercise that path only in a disposable runner account.
-  const isolated = !windows || process.env.RUNNER_ENVIRONMENT==="github-hosted";
+  // Only a disposable Windows runner may use the account's runtime directory.
+  const isolated = !windows || hosted;
   if (isolated) {
     const expected = windows ? join(base,"CerebroRun") : join(root,"cerebro");
     const ticket = JSON.parse(run(helper,"--ticket"));
