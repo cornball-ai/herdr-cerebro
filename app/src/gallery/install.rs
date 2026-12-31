@@ -130,11 +130,12 @@ impl Change {
         let path = home.join(&self.name);
         if let Some(data) = data {
             let parent = path.parent().ok_or(IO)?;
-            ensure(parent)?;
+            ensure(parent).map_err(|_| "Cannot create a Herdr installation folder.")?;
             if self.name.starts_with("private-room/") {
                 super::check_dir(parent, super::Access::Private)?;
             }
             write(&path, data, if self.name == HELPER { 0o700 } else { 0o600 })
+                .map_err(|_| "Cannot save a Herdr installation file.")
         } else {
             fs::remove_file(path).map_err(|_| IO)
         }
@@ -192,6 +193,7 @@ fn commit(home: &Path, changes: &[Change]) -> Result<()> {
             change.apply(home, change.after.as_deref())
         };
         if let Err(e) = operation() {
+            eprintln!("Installation failed at {}. {e}", change.name);
             for undo in changes[..i].iter().rev() {
                 check_dirs(home, &undo.name)?;
                 if read(&home.join(&undo.name))? == undo.after {

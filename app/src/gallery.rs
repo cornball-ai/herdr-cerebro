@@ -237,7 +237,11 @@ pub fn run(action: &str, mut args: impl Iterator<Item = String>) -> Result<()> {
     let options = Options::parse(action == "--uninstall-herdr", args)?;
     let home = options.resolve()?;
     #[cfg(windows)]
-    let _lock = cerebro_core::windows::profile_lock(&home)?;
+    let _lock = if options.dry {
+        None
+    } else {
+        Some(cerebro_core::windows::profile_lock(&home)?)
+    };
     #[cfg(unix)]
     let lock = fs::File::open(&home).map_err(|_| IO)?;
     #[cfg(unix)]

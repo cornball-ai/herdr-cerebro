@@ -75,17 +75,36 @@ pub fn private_file(path: &Path) -> Result<()> {
     }
 }
 
-// Exclude other writers while permitting profile checks and Explorer reads.
-// No lock file is created, including during a dry run.
+// Serialize changes without denying Windows write access to the directory
+// when MoveFileEx replaces keys.json. Never open or remove an existing file.
 pub fn profile_lock(path: &Path) -> Result<File> {
-    const FILE_ADD_FILE: u32 = 2;
-    const SHARE_READ: u32 = 1;
+    const DELETE_ON_CLOSE: u32 = 0x0400_0000;
     File::options()
-        .access_mode(FILE_ADD_FILE)
-        .share_mode(SHARE_READ)
-        .custom_flags(OPEN_REPARSE | BACKUP_SEMANTICS)
-        .open(path)
-        .map_err(|_| "Close Herdr and any other installer using this profile.")
+        .write(true)
+        .create_new(true)
+        .share_mode(0)
+        .custom_flags(OPEN_REPARSE | DELETE_ON_CLOSE)
+        .open(path.join(".cerebro-install.lock"))
+        .map_err(|_| "Cannot acquire .cerebro-install.lock. Close other installers and check the Herdr profile.")
+}
+
+#[test]
+fn lock_excludes_writers_but_allows_atomic_replacement() -> Result<()> {
+    let dir = std::env::temp_dir().join(uuid::Uuid::new_v4().to_string());
+    fs::create_dir(&dir).map_err(|_| IO)?;
+    let keys = dir.join("keys.json");
+    let lock = profile_lock(&dir)?;
+    assert!(profile_lock(&dir).is_err());
+    crate::write(&keys, b"old", 0o600)?;
+    crate::write(&keys, b"new", 0o600)?;
+    assert_eq!(fs::read(&keys).map_err(|_| IO)?, b"new");
+    drop(lock);
+    drop(profile_lock(&dir)?);
+    let occupied = dir.join(".cerebro-install.lock");
+    fs::write(&occupied, b"keep").map_err(|_| IO)?;
+    assert!(profile_lock(&dir).is_err());
+    assert_eq!(fs::read(&occupied).map_err(|_| IO)?, b"keep");
+    fs::remove_dir_all(dir).map_err(|_| IO)
 }
 
 // The installer has removed the activation marker. An idle worker notices

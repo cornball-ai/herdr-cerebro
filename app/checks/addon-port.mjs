@@ -67,6 +67,13 @@ test("the installed add-on can find both helpers and revoke its copy", t => {
   run(exe,"--install-herdr","--dry-run");
   assert.equal(existsSync(helper),false);
   if (windows) {
+    const lock = join(profile,".cerebro-install.lock");
+    assert.equal(existsSync(lock),false);
+    writeFileSync(lock,"occupied",{flag:"wx"});
+    assert.throws(() => run(exe,"--install-herdr"), err =>
+      err.status===1 && err.stderr.includes(".cerebro-install.lock"));
+    assert.equal(readFileSync(lock,"utf8"),"occupied");
+    unlinkSync(lock);
     const mods = join(profile,"mods");
     const other = join(root,"unrelated");
     mkdirSync(other);
@@ -138,6 +145,7 @@ test("the installed add-on can find both helpers and revoke its copy", t => {
   }
   run(exe,"--uninstall-herdr");
   assert.equal(existsSync(helper),false);
+  assert.equal(existsSync(join(profile,".cerebro-install.lock")),false);
   assert.deepEqual(readFileSync(main),layout);
   assert.deepEqual(JSON.parse(readFileSync(keys,"utf8")),{global:{"ctrl-f":"app.palette"}});
 });

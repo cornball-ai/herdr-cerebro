@@ -153,10 +153,9 @@ pub fn write(path: &Path, bytes: &[u8], mode: u32) -> Result<()> {
         .create_new(true)
         .open(&tmp)
         .map_err(|_| IO)?;
-    let result = file
-        .write_all(bytes)
-        .and_then(|()| file.sync_all())
-        .and_then(|()| fs::rename(&tmp, path));
+    let result = file.write_all(bytes).and_then(|()| file.sync_all());
+    drop(file);
+    let result = result.and_then(|()| fs::rename(&tmp, path));
     if result.is_err() {
         let _ = fs::remove_file(tmp);
     }
