@@ -422,6 +422,99 @@ hc exec --on my-host -- sh -c 'command -v chat-observer && command -v chat-branc
 If you only need Agent Chat, see the
 [standalone kit instructions](app/RECIPE.md#package-agent-chat-alone).
 
+## Test Agent Chat on macOS and Windows
+
+These developer checks cover the standalone Agent Chat mods and helpers.
+The public download still requires Linux x86-64.
+
+From the source checkout, use Rust 1.99 or newer and Node.js 18 or newer.
+Run these commands in a terminal or PowerShell. They use the default Cargo
+output directory.
+
+```sh
+cargo build --locked -p agent-chat --features reader --bins
+cargo build --locked --no-default-features --features agent-chat --bin cerebro-agent-reader
+node app/checks/agent-port.mjs
+```
+
+The test reads synthetic Claude and Codex conversations. It needs no
+Matrix account, agent login or running Herdr Core. To inspect the mods
+with your installed Herdr App, stage a fresh profile outside this checkout.
+Choose a directory that doesn't exist yet.
+
+```sh
+node app/scripts/stage-agent.mjs target/debug ../chat-test
+herdr-app check ../chat-test/mods/cerebro-agent
+herdr-app check ../chat-test/mods/cerebro-views
+```
+
+The staging script never edits your current profile. Use Terminal to
+reply on Windows. Dictation, speech playback, image paste and automatic
+setup of remote Linux tools still require a Linux desktop.
+
+## Build the add-on on macOS or Windows
+
+The tester build includes Matrix messaging and Agent Chat on Apple Silicon
+and Windows x64. Use Xcode command line tools on macOS or the MSVC toolchain
+with C++ build tools on Windows. Keep `DOCS_RS` unset.
+
+Use the feature flags below. They omit calls and the LiveKit WebRTC SDK.
+The default developer build includes calls and downloads that SDK. Keep
+those builds for development. The Linux release has separate codec checks.
+
+Run these commands from the source checkout. The last one installs into a
+temporary Herdr profile, checks both tools, then uninstalls. It never signs in.
+
+```sh
+cargo build --release --locked -p agent-chat --features reader --bins
+cargo build --release --locked -p cerebro --no-default-features --features matrix,agent-chat
+node app/checks/addon-port.mjs target/release
+```
+
+To try it in Herdr, start Herdr once and close it. Stage the 3 programs in
+a new folder. Keep the folder in place while the add-on is installed.
+
+On macOS, the helper looks for `herdr-app` on PATH and in `~/.local/bin`,
+then checks for Herdr.app in `~/Applications` and `/Applications`.
+
+```sh
+dest="$HOME/cerebro-test"
+node app/scripts/stage-addon.mjs target/release "$dest"
+"$dest/cerebro" --install-herdr --dry-run
+```
+
+On Windows, use PowerShell. The default Herdr profile is
+`%USERPROFILE%\.config\herdr-app` unless you set `HERDR_APP_HOME` or
+`XDG_CONFIG_HOME`. If `herdr-app.exe` is missing from PATH, the helper
+also checks `%LOCALAPPDATA%\Programs\herdr-app`.
+Keep both the package and Herdr profile private
+to your account, SYSTEM and Administrators. The installer rejects shared
+folders, including folders that give other users read-only access.
+
+```powershell
+$dest = Join-Path $env:LOCALAPPDATA cerebro-test
+node app/scripts/stage-addon.mjs target/release $dest
+& "$dest\cerebro.exe" --install-herdr --dry-run
+```
+
+Review the paths, then repeat the last command with `--backup` in place of
+`--dry-run`. Restart Herdr and press Ctrl+Shift+L until Cerebro appears.
+To remove it, close Herdr and run the same program with `--uninstall-herdr`.
+
+Save audio and video attachments to Downloads for playback. Images open in
+the viewer. Use + to attach a file. The add-on can send Agent Chat replies
+only when Core can verify the foreground agent. Native Matrix sign-in,
+credential storage and interactive Herdr use still need testing.
+
+To reproduce the preview packaging, use the same Rust release on both hosts.
+Run `bash app/scripts/preview.sh notices TARGET` on Linux with Rust docs
+installed. Copy `inventory/TARGET` into the same checkout on the target host.
+Run `bash app/scripts/preview.sh package TARGET` there using Bash (Git Bash
+on Windows). Use `aarch64-apple-darwin` or `x86_64-pc-windows-msvc` for
+`TARGET`. The script checks the commit, compiler, dependency inventory
+and enabled features, tests the add-on and creates a tarball. The Windows
+download repacks that folder as a ZIP.
+
 ## How it works
 
 - The [desktop launcher](app/src) installs the selected mods and routes

@@ -8,7 +8,7 @@ use serde_json::{Value, json};
 use std::{
     fs,
     io::Read,
-    os::unix::{fs::OpenOptionsExt, net::UnixDatagram},
+    os::unix::net::UnixDatagram,
     process::{Command, Stdio},
     thread,
     time::{Duration, Instant},
@@ -45,49 +45,8 @@ fn wav(pcm: &[u8]) -> Result<Vec<u8>> {
     Ok(data)
 }
 
-// Dictation and calls run in separate processes on the same desktop.
-pub fn microphone() -> Result<fs::File> {
-    microphone_lock(&crate::draft::runtime()?.join("microphone.lock"))
-}
-
-fn microphone_lock(path: &std::path::Path) -> Result<fs::File> {
-    if path.is_symlink() {
-        return Err(MIC);
-    }
-    let lock = fs::File::options()
-        .read(true)
-        .write(true)
-        .create(true)
-        .truncate(false)
-        .mode(0o600)
-        .open(path)
-        .map_err(|_| MIC)?;
-    lock.try_lock()
-        .map_err(|_| "The microphone is already in use.")?;
-    Ok(lock)
-}
-
-#[test]
-fn lock_is_exclusive_and_releases_on_close() -> Result<()> {
-    let path = std::env::temp_dir().join(Uuid::new_v4().to_string());
-    let guard = microphone_lock(&path)?;
-    assert!(microphone_lock(&path).is_err());
-    drop(guard);
-    // Parallel process tests can inherit the open description briefly
-    // between fork and exec. Still require release within one second.
-    let until = Instant::now() + Duration::from_secs(1);
-    loop {
-        match microphone_lock(&path) {
-            Ok(_) => break,
-            Err(e) if Instant::now() >= until => return Err(e),
-            Err(_) => std::thread::sleep(Duration::from_millis(5)),
-        }
-    }
-    fs::remove_file(path).map_err(|_| MIC)
-}
-
 fn record(control: &UnixDatagram) -> Result<Vec<u8>> {
-    let _lock = microphone()?;
+    let _lock = crate::microphone::acquire()?;
     let mut child = Command::new("arecord")
         .args([
             "-q", "-t", "raw", "-f", "S16_LE", "-c", "1", "-r", "16000", "-d", "60",

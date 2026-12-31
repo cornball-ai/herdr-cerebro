@@ -1,0 +1,36 @@
+# SPDX-FileCopyrightText: 2026-Present cornball.ai
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Mod directory and source file relative to app/. Keep one file per line.
+cerebro-views mods/cerebro-views/main.js
+cerebro-views mods/cerebro-views/mod.json
+cerebro-views mods/cerebro-views/agents.js
+cerebro-views mods/cerebro-views/panel.js
+cerebro-views mods/cerebro-views/recent.js
+cerebro-views shared/modes.js
+cerebro-views shared/desktop.js
+cerebro-views shared/title.js
+cerebro-views shared/avatar.js
+cerebro-views standalone/HERDR-LICENSE
+cerebro-views assets/emoji-0.png
+cerebro-views assets/emoji-1.png
+cerebro-views assets/emoji-2.png
+cerebro-views assets/emoji-3.png
+cerebro-views assets/EMOJI-NOTICE
+cerebro-views assets/EMOJI-NAMES-NOTICE
+cerebro-views assets/attach.svg
+cerebro-views assets/smile.svg
+cerebro-views assets/mic.svg
+cerebro-views assets/dismiss.svg
+cerebro-views assets/stop-recording.svg
+cerebro-agent mods/cerebro-agent/main.js
+cerebro-agent mods/cerebro-agent/mod.json
+cerebro-agent mods/cerebro-agent/pending.js
+cerebro-agent mods/cerebro-agent/history.js
+cerebro-agent shared/modes.js
+cerebro-agent shared/desktop.js
+cerebro-agent shared/shortcodes.js
+cerebro-agent shared/composer.js
+cerebro-agent shared/conversation.js
+cerebro-agent shared/emoji.js
+cerebro-agent assets/names.js
+cerebro-agent assets/glyphs.js

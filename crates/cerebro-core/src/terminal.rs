@@ -21,6 +21,47 @@ const READ_TIMEOUT: Duration = Duration::from_secs(9);
 // Core can wait up to a minute for the person at the keyboard to finish typing.
 const SEND_TIMEOUT: Duration = Duration::from_secs(72);
 
+// The Windows Core zip can contain herdr-core.exe without the hc alias.
+// Herdr puts the selected Core's directory first. Respect that order even
+// when a second installation has an hc.exe farther down PATH.
+#[cfg(any(windows, test))]
+fn windows_core(dirs: impl Iterator<Item = std::path::PathBuf>) -> Result<std::path::PathBuf> {
+    dirs.filter(|p| p.is_absolute())
+        .flat_map(|dir| [dir.join("hc.exe"), dir.join("herdr-core.exe")])
+        .find(|p| p.is_file())
+        .ok_or(CORE)
+}
+
+pub fn command() -> Result<std::process::Command> {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        let path = env::var_os("PATH").ok_or(CORE)?;
+        let mut cmd = std::process::Command::new(windows_core(env::split_paths(&path))?);
+        cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
+        Ok(cmd)
+    }
+    #[cfg(unix)]
+    Ok(std::process::Command::new("hc"))
+}
+
+#[test]
+fn prefer_the_selected_windows_core_over_another_installation() -> std::io::Result<()> {
+    let parent = env::temp_dir().join(format!("Core test {}", uuid::Uuid::new_v4()));
+    let first = parent.join("one");
+    let second = parent.join("two");
+    std::fs::create_dir_all(&first)?;
+    std::fs::create_dir(&second)?;
+    let dirs = || [std::path::PathBuf::from("."), first.clone(), second.clone()].into_iter();
+    assert_eq!(windows_core(dirs()), Err(CORE));
+    std::fs::write(second.join("hc.exe"), "")?;
+    std::fs::write(first.join("herdr-core.exe"), "")?;
+    assert_eq!(windows_core(dirs()), Ok(first.join("herdr-core.exe")));
+    std::fs::write(first.join("hc.exe"), "")?;
+    assert_eq!(windows_core(dirs()), Ok(first.join("hc.exe")));
+    std::fs::remove_dir_all(parent)
+}
+
 pub struct Core {
     child: Child,
     output: BufReader<ChildStdout>,
@@ -42,7 +83,11 @@ impl Core {
         {
             return Err(CORE);
         }
-        Self::spawn(Command::new("hc").arg("connect").env("HC_SESSION", name))
+        Self::spawn(
+            Command::from(command()?)
+                .arg("connect")
+                .env("HC_SESSION", name),
+        )
     }
 
     fn spawn(command: &mut Command) -> Result<Self> {

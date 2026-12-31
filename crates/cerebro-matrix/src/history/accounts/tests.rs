@@ -7,6 +7,17 @@ use crate::{app_home, auth::Desktop, save, verification::Incoming};
 use matrix_sdk::{Client, reqwest::Certificate};
 use std::path::Path;
 
+#[cfg(not(feature = "calls"))]
+#[tokio::test]
+async fn chat_only_has_no_calls_and_rejects_controls() {
+    let bars = Bars::default();
+    let status = bars.request(&json!({"args":["call-bar"]})).await;
+    assert_eq!(status, Ok(json!({"call":null})));
+    for action in ["call", "call-control", "call-preview"] {
+        assert_eq!(bars.request(&json!({"args":[action]})).await, Err(STALE));
+    }
+}
+
 #[tokio::test]
 async fn retry_only_the_selected_failed_account_without_replaying_a_choice() {
     let mut accounts = Accounts::default();

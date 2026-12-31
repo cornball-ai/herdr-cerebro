@@ -2,34 +2,56 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 //! Services shared by Matrix, Agent Chat and replide.
-#[cfg(feature = "desktop")]
+#![cfg_attr(not(windows), forbid(unsafe_code))]
+#[cfg(all(feature = "desktop", target_os = "linux"))]
 pub mod audio;
-#[cfg(feature = "desktop")]
+#[cfg(all(feature = "desktop", target_os = "linux"))]
 pub mod clipboard;
-#[cfg(feature = "desktop")]
+#[cfg(all(feature = "desktop", target_os = "linux"))]
 pub mod dictate;
 pub mod draft;
 #[cfg(feature = "desktop")]
 pub mod files;
+#[cfg(unix)]
 pub mod gallery;
+#[cfg(windows)]
+pub use windows::gallery;
 #[cfg(feature = "desktop")]
 pub mod herdr;
 #[cfg(feature = "desktop")]
 pub mod images;
+#[cfg(feature = "desktop")]
+pub mod microphone;
 pub mod process;
 #[cfg(feature = "terminal")]
 pub mod terminal;
+#[cfg(windows)]
+pub mod windows;
 
 use directories::BaseDirs;
 use serde::{Serialize, de::DeserializeOwned};
 use serde_json::Value;
 use std::fs::{self, File};
 use std::io::Write;
+#[cfg(unix)]
 use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
 
 pub type Result<T> = std::result::Result<T, &'static str>;
 pub const IO: &str = "Could not read or save the private settings.";
+
+// The bundled Linux edition needs a launcher. A stock desktop install only
+// needs a stable reference to the package containing the agent binaries.
+pub fn package_entry() -> &'static str {
+    if cfg!(windows) {
+        "cerebro.exe"
+    } else if cfg!(target_os = "macos") {
+        "cerebro"
+    } else {
+        "open"
+    }
+}
+
 /// A helper installed under a stock Herdr profile belongs to that profile.
 /// Ignore shell overrides for ordinary managed launches and standalone tools.
 pub fn gallery_home() -> Result<Option<PathBuf>> {
@@ -45,12 +67,23 @@ fn resolve_gallery() -> Result<Option<PathBuf>> {
     if exe.ends_with("private-room/helper (deleted)") {
         return Err(IO);
     }
-    if !exe.ends_with("private-room/helper") {
+    if !exe.ends_with(format!(
+        "private-room/helper{}",
+        std::env::consts::EXE_SUFFIX
+    )) {
         return Ok(None);
     }
     let home = exe.parent().and_then(Path::parent).ok_or(IO)?;
+    #[cfg(windows)]
+    let normalized = windows::profile(home)?;
+    #[cfg(windows)]
+    let home = normalized.as_path();
     let managed = managed_home()?;
-    if home == managed || managed.canonicalize().is_ok_and(|p| p == home) {
+    if home == managed
+        || managed
+            .canonicalize()
+            .is_ok_and(|p| home.canonicalize().is_ok_and(|actual| actual == p))
+    {
         return Ok(None);
     }
     check_marker(home)?;
@@ -71,6 +104,8 @@ fn check_marker(home: &Path) -> Result<()> {
     let private = home.join("private-room");
     gallery::check_dir(&private, gallery::Access::Private)?;
     let receipt = private.join("gallery.json");
+    #[cfg(windows)]
+    windows::open_regular(&receipt)?;
     if !receipt.symlink_metadata().is_ok_and(|meta| meta.is_file()) {
         return Err(IO);
     }
@@ -91,30 +126,36 @@ pub fn app_home() -> Result<PathBuf> {
 fn managed_home() -> Result<PathBuf> {
     BaseDirs::new()
         .map(|b| b.config_dir().join("cerebro/herdr"))
-        .ok_or(IO)
+        .ok_or(if cfg!(windows) {
+            "Windows could not locate your user profile and AppData folders."
+        } else {
+            IO
+        })
 }
 pub fn ensure(dir: &Path) -> Result<()> {
-    fs::DirBuilder::new()
-        .recursive(true)
-        .mode(0o700)
-        .create(dir)
-        .map_err(|_| IO)
+    let mut builder = fs::DirBuilder::new();
+    #[cfg(unix)]
+    builder.mode(0o700);
+    builder.recursive(true).create(dir).map_err(|_| IO)
 }
 pub fn read_json<T: DeserializeOwned>(path: &Path) -> Result<T> {
     serde_json::from_slice(&fs::read(path).map_err(|_| IO)?).map_err(|_| IO)
 }
 pub fn write(path: &Path, bytes: &[u8], mode: u32) -> Result<()> {
     let tmp = path.with_extension(uuid::Uuid::new_v4().to_string());
-    let mut file = File::options()
+    let mut options = File::options();
+    #[cfg(unix)]
+    options.mode(mode);
+    #[cfg(windows)]
+    let _ = mode; // Windows inherits the parent directory's permissions.
+    let mut file = options
         .write(true)
         .create_new(true)
-        .mode(mode)
         .open(&tmp)
         .map_err(|_| IO)?;
-    let result = file
-        .write_all(bytes)
-        .and_then(|()| file.sync_all())
-        .and_then(|()| fs::rename(&tmp, path));
+    let result = file.write_all(bytes).and_then(|()| file.sync_all());
+    drop(file);
+    let result = result.and_then(|()| fs::rename(&tmp, path));
     if result.is_err() {
         let _ = fs::remove_file(tmp);
     }
@@ -139,12 +180,21 @@ pub fn tool_status(value: &Value) -> Option<&'static str> {
 /// Shared composer operations run without a Matrix account or an agent session.
 #[cfg(feature = "desktop")]
 pub fn composer(action: &str, arg: Option<&str>) -> Result<Value> {
+    #[cfg(windows)]
+    if matches!(action, "--ticket" | "--file") && gallery_home()?.is_none() {
+        return Err("Use Terminal to reply on this desktop.");
+    }
     match action {
         "--ticket" => draft::ticket(),
+        #[cfg(target_os = "linux")]
         "--dictate" | "--mic-finish" | "--mic-pulse" | "--mic-cancel" => {
             dictate::action(action, arg)
         }
+        #[cfg(target_os = "linux")]
         "--paste-image" => clipboard::paste(),
+        #[cfg(not(target_os = "linux"))]
+        "--paste-image" => Err("Use + to attach an image on this desktop."),
+        #[cfg(target_os = "linux")]
         "--discard-paste" => clipboard::discard(arg),
         "--file" => files::pick(arg),
         _ => Err("This command is unavailable in this build."),

@@ -10,7 +10,7 @@ case "${1-both}" in
     both-nvenc) packages=(-p cerebro -p agent-chat -p cerebro-media --features cerebro/nvenc) ;;
     matrix-nvenc) packages=(-p cerebro -p cerebro-media --no-default-features --features cerebro/nvenc) ;;
     replide) packages=(-p replide) ;;
-    matrix) packages=(-p cerebro -p cerebro-media --no-default-features --features cerebro/matrix) ;;
+    matrix) packages=(-p cerebro -p cerebro-media --no-default-features --features cerebro/calls) ;;
     agent-chat) packages=(-p cerebro -p agent-chat --no-default-features --features cerebro/agent-chat) ;;
     *) echo 'Usage: build-linux.sh [both|matrix|both-nvenc|matrix-nvenc|agent-chat|replide]' >&2; exit 2 ;;
 esac

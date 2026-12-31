@@ -6,33 +6,62 @@ use crate::{
     history::accounts::{Accounts, Bars},
 };
 use serde_json::{Value, json};
+#[cfg(unix)]
+use std::os::unix::{fs::OpenOptionsExt, net::UnixStream, process::CommandExt};
 use std::{
     env,
     fs::{self, File},
     io::{Read, Write},
     net::Shutdown,
-    os::unix::{fs::OpenOptionsExt, net::UnixStream, process::CommandExt},
     process::{Command, Stdio},
     time::{Duration, Instant},
 };
+use tokio::time::timeout;
+#[cfg(unix)]
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
-    net::UnixListener,
-    time::timeout,
+    net::{UnixListener, UnixStream as Peer},
 };
+#[cfg(windows)]
+use uds_windows::UnixStream;
+#[cfg(any(windows, test))]
+mod polling;
+#[cfg(windows)]
+use polling::{Peer, UnixListener, read_request};
+
+#[cfg(unix)]
+async fn read_request(stream: &mut Peer, limit: usize) -> std::io::Result<Vec<u8>> {
+    let mut data = Vec::new();
+    stream.take(limit as u64).read_to_end(&mut data).await?;
+    Ok(data)
+}
 
 const FAILED: &str = "The local Matrix reader stopped. Reopen Chat or refresh.";
 const WAIT: &str = "No confirmation from Matrix. Check the conversation before retrying.";
 use crate::draft::{expire, runtime, take_body};
 // The first versioned worker uses a distinct endpoint so a pre-handshake
 // worker can drain without accepting a request intended for the new build.
-const READER: &str = "reader-v2.sock";
+// macOS gives us 103 bytes for a socket path, including the already long
+// per-user TMPDIR and the profile hash. Keep the version in the short name.
+const READER: &str = if cfg!(any(target_os = "macos", windows)) {
+    "r2"
+} else {
+    "reader-v2.sock"
+};
+const AUDIO: &str = if cfg!(any(target_os = "macos", windows)) {
+    "a"
+} else {
+    "audio.sock"
+};
 const RESTART: &str = "Finish the call, upload or sign-in before upgrading Matrix.";
 // Each profile has its own sockets, worker lock and temporary call frames.
 // The account lock still covers all profiles using the same Matrix store.
 pub(crate) fn worker_dir() -> Result<std::path::PathBuf> {
     let dir = runtime()?;
     let Some(home) = cerebro_core::gallery_home()? else {
+        #[cfg(windows)]
+        return Err("Matrix requires a verified Windows Herdr profile.");
+        #[cfg(unix)]
         return Ok(dir);
     };
     // Video renders many frames per second. Compute the suffix once per process.
@@ -41,11 +70,32 @@ pub(crate) fn worker_dir() -> Result<std::path::PathBuf> {
         .get_or_init(|| cerebro_core::process::sha256(home.as_os_str().as_encoded_bytes()))
         .as_ref()
         .map_err(|e| *e)?;
-    let scoped = dir.join(format!("g-{}", &hash[..24]));
+    let scoped = profile_path(&dir, hash)?;
     if scoped.is_symlink() {
         return Err(IO);
     }
     crate::ensure(&scoped)?;
+    #[cfg(windows)]
+    cerebro_core::windows::private_directory(&scoped)?;
+    Ok(scoped)
+}
+
+fn profile_path(dir: &std::path::Path, hash: &str) -> Result<std::path::PathBuf> {
+    let scoped = dir.join(format!("g-{}", &hash[..24]));
+    #[cfg(windows)]
+    if [READER, AUDIO]
+        .iter()
+        .any(|name| scoped.join(name).to_str().is_none_or(|p| p.len() > 107))
+    {
+        return Err("The Matrix socket path is too long for Windows.");
+    }
+    #[cfg(target_os = "macos")]
+    if [READER, AUDIO]
+        .iter()
+        .any(|name| scoped.join(name).as_os_str().len() > 103)
+    {
+        return Err("The Matrix socket path is too long. Check TMPDIR.");
+    }
     Ok(scoped)
 }
 
@@ -55,7 +105,16 @@ fn socket() -> Result<UnixStream> {
     if let Ok(s) = UnixStream::connect(&path) {
         return Ok(s);
     }
-    let mut child = Command::new(env::current_exe().map_err(|_| IO)?)
+    let mut cmd = Command::new(env::current_exe().map_err(|_| IO)?);
+    #[cfg(unix)]
+    cmd.process_group(0);
+    #[cfg(windows)]
+    {
+        cerebro_core::windows::isolate_worker_pipes()
+            .map_err(|_| "Could not detach the Matrix worker from the calling process.")?;
+        std::os::windows::process::CommandExt::creation_flags(&mut cmd, 0x0800_0000); // CREATE_NO_WINDOW
+    }
+    let mut child = cmd
         .arg("--worker")
         .env("CEREBRO_RUST_PREVIEW", "1")
         .env("TWAYBLADE_HERDR", "1")
@@ -63,7 +122,6 @@ fn socket() -> Result<UnixStream> {
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null())
-        .process_group(0)
         .spawn()
         .map_err(|_| FAILED)?;
     let until = Instant::now() + Duration::from_secs(4);
@@ -117,7 +175,7 @@ pub fn call(build: &str, args: Vec<String>) -> Result<Value> {
     if args.len() != 4 {
         return Err(FAILED);
     }
-    let issued = twayblade_core::calls::ringing::now_ms();
+    let issued = crate::now_ms();
     let body = if matches!(
         args[0].as_str(),
         "send" | "react" | "room-update" | "room-create" | "room-search" | "member-chat"
@@ -150,7 +208,7 @@ pub fn call(build: &str, args: Vec<String>) -> Result<Value> {
 
 fn exchange(request: &Value, audio: bool) -> Result<Value> {
     let mut s = if audio {
-        UnixStream::connect(worker_dir()?.join("audio.sock")).map_err(|_| FAILED)?
+        UnixStream::connect(worker_dir()?.join(AUDIO)).map_err(|_| FAILED)?
     } else {
         socket()?
     };
@@ -201,12 +259,7 @@ pub fn serve(build: &str) -> Result<()> {
 async fn audio(socket: UnixListener, bar: Bars) {
     while let Ok((mut stream, _)) = socket.accept().await {
         let result = timeout(Duration::from_secs(2), async {
-            let mut data = Vec::new();
-            (&mut stream)
-                .take(512)
-                .read_to_end(&mut data)
-                .await
-                .map_err(|_| IO)?;
+            let data = read_request(&mut stream, 512).await.map_err(|_| IO)?;
             let req = serde_json::from_slice(&data).map_err(|_| IO)?;
             cerebro_core::check_activation()?;
             bar.request(&req).await
@@ -223,18 +276,23 @@ async fn run(
     worker: &mut Option<File>,
 ) -> Result<Option<(UnixStream, Vec<u8>)>> {
     let dir = worker_dir()?;
-    let lock = File::options()
+    let mut options = File::options();
+    #[cfg(unix)]
+    options.mode(0o600);
+    let lock = options
         .read(true)
         .write(true)
         .create(true)
         .truncate(false)
-        .mode(0o600)
         .open(dir.join("worker.lock"))
         .map_err(|_| IO)?;
+    #[cfg(windows)]
+    cerebro_core::windows::identity(&lock)?;
     if lock.try_lock().is_err() {
         return Ok(None);
     }
     *worker = Some(lock);
+    #[cfg(feature = "calls")]
     if let Ok(home) = crate::app_home() {
         crate::call_video::cleanup(&dir, &home.join("private-room"));
     }
@@ -243,7 +301,7 @@ async fn run(
         fs::remove_file(&path).map_err(|_| IO)?;
     }
     let listener = UnixListener::bind(&path).map_err(|_| IO)?;
-    let controls = dir.join("audio.sock");
+    let controls = dir.join(AUDIO);
     if controls.exists() {
         fs::remove_file(&controls).map_err(|_| IO)?;
     }
@@ -260,6 +318,7 @@ async fn run(
     let mut switched = None;
     let mut manager = crate::settings::Manager::default();
     expire();
+    #[cfg(target_os = "linux")]
     crate::clipboard::expire(&runtime()?);
     let mut cleanup = Instant::now();
     let mut transfers = tokio::task::JoinSet::new();
@@ -299,12 +358,7 @@ async fn run(
         let mut deferred = None;
         let mut restart = false;
         let result: Result<Value> = timeout(Duration::from_secs(43), async {
-            let mut data = Vec::new();
-            (&mut stream)
-                .take(96_000)
-                .read_to_end(&mut data)
-                .await
-                .map_err(|_| IO)?;
+            let data = read_request(&mut stream, 96_000).await.map_err(|_| IO)?;
             let req: Value = serde_json::from_slice(&data).map_err(|_| IO)?;
             if req["build"].as_str().ok_or(IO)? != build {
                 if !transfers.is_empty() || manager.busy() || state.in_call().await {
@@ -315,13 +369,7 @@ async fn run(
             }
             cerebro_core::check_activation()?;
             let action = req["args"][0].as_str().ok_or(IO)?;
-            let check_age = || {
-                check_queue(
-                    action,
-                    &req["issued"],
-                    twayblade_core::calls::ringing::now_ms(),
-                )
-            };
+            let check_age = || check_queue(action, &req["issued"], crate::now_ms());
             check_age()?;
             let verify = action == "settings"
                 && req["args"][1] == "matrix"
@@ -380,7 +428,7 @@ async fn run(
     Ok(switched)
 }
 
-async fn respond(stream: &mut tokio::net::UnixStream, result: Result<Value>) {
+async fn respond(stream: &mut Peer, result: Result<Value>) {
     let value = result.unwrap_or_else(|e| json!({"error":e}));
     let _ = timeout(
         Duration::from_secs(3),
@@ -392,6 +440,22 @@ async fn respond(stream: &mut tokio::net::UnixStream, result: Result<Value>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn private_profile_sockets_fit_darwin() -> Result<()> {
+        let root = std::path::Path::new(
+            "/private/var/folders/xx/abcdefghijklmnopqrstuvwxyz123456/T/cerebro",
+        );
+        let a = profile_path(root, &"a".repeat(64))?;
+        let b = profile_path(root, &"b".repeat(64))?;
+        assert_ne!(a, b);
+        for name in [READER, AUDIO] {
+            assert!(a.join(name).as_os_str().len() <= 103);
+        }
+        assert!(profile_path(&root.join("x".repeat(32)), &"a".repeat(64)).is_err());
+        Ok(())
+    }
 
     #[test]
     fn clipboard_does_not_replay_a_late_click() {
@@ -441,6 +505,7 @@ mod tests {
 
     // Exercise the reader protocol in an isolated runtime. An outdated
     // worker must reject even a send before loading an account.
+    #[cfg(unix)]
     #[test]
     fn upgrade_releases_the_worker_lock_before_retry() -> Result<()> {
         if env::var_os("CEREBRO_TEST_READER").is_some() {
@@ -456,6 +521,7 @@ mod tests {
             .env_clear()
             .env("HOME", &home)
             .env("XDG_RUNTIME_DIR", &home)
+            .env("TMPDIR", &home)
             .env("CEREBRO_TEST_READER", "1")
             .spawn()
             .map_err(|_| IO)?;

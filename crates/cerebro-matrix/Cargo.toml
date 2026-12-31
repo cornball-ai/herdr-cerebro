@@ -10,25 +10,34 @@ publish.workspace = true
 license = "AGPL-3.0-or-later"
 
 [features]
-nvenc = ["twayblade-media/nvenc"]
-mirror = []
+default = ["calls"]
+calls = ["dep:twayblade-media", "twayblade-core/calls"]
+nvenc = ["calls", "twayblade-media/nvenc"]
+mirror = ["cerebro-core/terminal"]
 
 [dependencies]
 cerebro-core = { path = "../cerebro-core" }
-cerebro-media = { path = "../cerebro-media" }
 directories = "=6.0.0"
 image = { version = "=0.25.10", default-features = false, features = ["png", "jpeg", "webp", "gif"] }
-keyring = { version = "=3.6.3", features = ["sync-secret-service", "crypto-rust"] }
+# twayblade-platform selects the OS backend. The reader must use the
+# same store as sign-in and token refresh, including on Mac and Windows.
+keyring = "=3.6.3"
 matrix-sdk.workspace = true
 matrix-sdk-crypto.workspace = true
-rodio = { version = "=0.23.0", default-features = false, features = ["playback"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tokio = { version = "1", features = ["rt-multi-thread", "time", "macros", "sync", "io-util", "process"] }
 twayblade-core = { path = "../../matrix/crates/core", default-features = false }
-twayblade-media = { path = "../../matrix/crates/media" }
+twayblade-media = { path = "../../matrix/crates/media", optional = true }
 uuid = { version = "1", features = ["v4", "serde"] }
 zeroize = "1"
+
+[target.'cfg(windows)'.dependencies]
+uds_windows = "=1.2.1"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+cerebro-media = { path = "../cerebro-media" }
+rodio = { version = "=0.23.0", default-features = false, features = ["playback"] }
 
 [lints.rust]
 unsafe_code = "forbid"

@@ -126,10 +126,20 @@ fn show(app: &App<'_>, path: &Path, title: &str) -> Result<Target> {
         // Stock Herdr requires a process for space.new. Never start a login
         // shell. Keep the Space in the background until the mod is ready.
         let home = BaseDirs::new().ok_or(IO)?;
+        #[cfg(unix)]
+        let argv = json!(["/bin/sleep", "20"]);
+        #[cfg(windows)]
+        let argv = json!([
+            std::env::current_exe()
+                .map_err(|_| IO)?
+                .to_str()
+                .ok_or(IO)?,
+            "--room-placeholder"
+        ]);
         let result = app.command(
             "space.new",
             json!({"machine":"","name":title,
-            "folder":home.home_dir(),"tab":"Opening chat","argv":["/bin/sleep","20"],"focus":false}),
+            "folder":home.home_dir(),"tab":"Opening chat","argv":argv,"focus":false}),
         )?;
         placeholder = Some((
             result["tab"].as_str().ok_or(APP)?.to_owned(),
@@ -187,16 +197,50 @@ pub fn open(app: &App<'_>, private: &Path) -> Result<()> {
 // Desktop launches often omit ~/.local/bin. Prefer the stock host on
 // the existing search path and never look in a terminal's working directory.
 fn stock_app(path: &std::ffi::OsStr, home: &Path) -> Result<PathBuf> {
-    use std::os::unix::fs::PermissionsExt;
+    let name = if cfg!(windows) {
+        "herdr-app.exe"
+    } else {
+        "herdr-app"
+    };
     std::env::split_paths(path)
         .chain(std::iter::once(home.join(".local/bin")))
         .filter(|dir| dir.is_absolute())
-        .map(|dir| dir.join("herdr-app"))
-        .find(|file| {
-            file.metadata()
-                .is_ok_and(|meta| meta.is_file() && meta.permissions().mode() & 0o111 != 0)
-        })
+        .map(|dir| dir.join(name))
+        .find(|file| executable(file))
         .ok_or(APP)
+}
+
+fn executable(file: &Path) -> bool {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        file.metadata()
+            .is_ok_and(|meta| meta.is_file() && meta.permissions().mode() & 0o111 != 0)
+    }
+    #[cfg(windows)]
+    file.is_file()
+}
+
+// A Finder launch can lack both the CLI symlink and the user's shell PATH.
+#[cfg(any(target_os = "macos", test))]
+fn mac_bundle(home: &Path, system: &Path) -> Result<PathBuf> {
+    [home.join("Applications"), system.to_path_buf()]
+        .into_iter()
+        .filter(|dir| dir.is_absolute())
+        .map(|dir| dir.join("Herdr.app/Contents/MacOS/Herdr"))
+        .find(|file| executable(file))
+        .ok_or(APP)
+}
+
+// A Start menu shortcut can inherit the PATH from before installation.
+#[cfg(any(windows, test))]
+fn windows_install(local: &Path) -> Result<PathBuf> {
+    let file = local.join("Programs/herdr-app/herdr-app.exe");
+    if file.is_absolute() && file.is_file() {
+        Ok(file)
+    } else {
+        Err(APP)
+    }
 }
 
 // Run outside the serialized Matrix worker. Keep overlapping clicks from
@@ -211,7 +255,13 @@ pub async fn select(dir: PathBuf, path: PathBuf, title: String) -> Result<Value>
         let open: PathBuf = if cerebro_core::gallery_home()?.is_some() {
             let path =
                 std::env::var_os("PATH").unwrap_or_else(|| "/usr/local/bin:/usr/bin:/bin".into());
-            stock_app(&path, BaseDirs::new().ok_or(APP)?.home_dir())?
+            let home = BaseDirs::new().ok_or(APP)?;
+            let host = stock_app(&path, home.home_dir());
+            #[cfg(target_os = "macos")]
+            let host = host.or_else(|_| mac_bundle(home.home_dir(), Path::new("/Applications")));
+            #[cfg(windows)]
+            let host = host.or_else(|_| windows_install(home.data_local_dir()));
+            host?
         } else {
             read_json(&dir.join("launcher.json"))?
         };
@@ -226,6 +276,7 @@ pub async fn select(dir: PathBuf, path: PathBuf, title: String) -> Result<Value>
 mod tests {
     use super::*;
 
+    #[cfg(unix)]
     #[tokio::test(flavor = "current_thread")]
     async fn stalled_herdr_does_not_block_the_runtime() -> Result<()> {
         use std::os::unix::fs::PermissionsExt;
@@ -244,6 +295,7 @@ mod tests {
         fs::remove_dir_all(dir).map_err(|_| IO)
     }
 
+    #[cfg(unix)]
     #[test]
     fn stock_app_prefers_path_then_uses_local_bin() -> Result<()> {
         let home = std::env::temp_dir().join(uuid::Uuid::new_v4().to_string());
@@ -256,6 +308,32 @@ mod tests {
         }
         assert_eq!(stock_app(".".as_ref(), &home)?, local);
         assert_eq!(stock_app(home.as_os_str(), &home)?, other);
+        fs::remove_dir_all(home).map_err(|_| IO)
+    }
+
+    #[test]
+    fn start_menu_can_find_a_user_install_without_path() -> Result<()> {
+        let local = std::env::temp_dir().join(uuid::Uuid::new_v4().to_string());
+        assert_eq!(windows_install(Path::new(".")), Err(APP));
+        assert_eq!(windows_install(&local), Err(APP));
+        let binary = local.join("Programs/herdr-app/herdr-app.exe");
+        cerebro_core::ensure(binary.parent().ok_or(IO)?)?;
+        cerebro_core::write(&binary, b"fixture", 0o700)?;
+        assert_eq!(windows_install(&local)?, binary);
+        fs::remove_dir_all(local).map_err(|_| IO)
+    }
+
+    #[test]
+    fn finder_can_start_herdr_without_a_cli_symlink() -> Result<()> {
+        let home = std::env::temp_dir().join(uuid::Uuid::new_v4().to_string());
+        let system = home.join("System");
+        assert_eq!(mac_bundle(&home, &system), Err(APP));
+        for dir in [system.clone(), home.join("Applications")] {
+            let binary = dir.join("Herdr.app/Contents/MacOS/Herdr");
+            cerebro_core::ensure(binary.parent().ok_or(IO)?)?;
+            cerebro_core::write(&binary, b"fixture", 0o700)?;
+            assert_eq!(mac_bundle(&home, &system)?, binary);
+        }
         fs::remove_dir_all(home).map_err(|_| IO)
     }
 

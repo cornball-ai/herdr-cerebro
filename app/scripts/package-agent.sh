@@ -32,15 +32,13 @@ install -m600 standalone/keys.json standalone/RECIPE.md standalone/HERDR-LICENSE
 install -m600 standalone/layouts/cerebro-agent.json "$root/layouts/"
 install -m600 agent-preview.png "$root/preview.png"
 install -m600 scripts/cerebro-transcribe.R "$root/cerebro-transcribe.R"
-for mod in cerebro-views cerebro-agent; do
-    install -m600 "mods/$mod/main.js" "mods/$mod/mod.json" shared/modes.js "$root/mods/$mod/"
-done
-install -m600 mods/cerebro-views/agents.js mods/cerebro-views/panel.js \
-    mods/cerebro-views/recent.js shared/title.js shared/avatar.js standalone/HERDR-LICENSE \
-    assets/emoji-?.png assets/EMOJI-NOTICE assets/EMOJI-NAMES-NOTICE "$views/"
-install -m600 assets/attach.svg assets/smile.svg assets/mic.svg assets/dismiss.svg assets/stop-recording.svg "$views/"
-install -m600 shared/shortcodes.js assets/names.js mods/cerebro-agent/pending.js mods/cerebro-agent/history.js "$agent/"
-install -m600 shared/composer.js shared/conversation.js shared/emoji.js assets/glyphs.js "$agent/"
+while read -r mod file; do
+    case "$mod" in
+        ''|'#'*) continue ;;
+        cerebro-agent|cerebro-views) install -m600 "$file" "$root/mods/$mod/" ;;
+        *) echo "Unknown Agent Chat mod: $mod" >&2; exit 1 ;;
+    esac
+done < standalone/agent-files.txt
 install -s -m700 "$reader" "$agent/reader"
 install -m700 "$observer" "$agent/chat-observer"
 install -m700 "$branch" "$agent/chat-branch"

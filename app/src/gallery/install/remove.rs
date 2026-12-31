@@ -14,6 +14,10 @@ use std::path::Path;
 fn revoke(home: &Path, name: &str, record: &Value, backup: Option<&Path>, dry: bool) -> Result<()> {
     check_dirs(home, name)?;
     let path = home.join(name);
+    #[cfg(windows)]
+    if name == HELPER && !dry && path.symlink_metadata().is_ok_and(|m| m.is_file()) {
+        cerebro_core::windows::wait_for_helper(&path)?;
+    }
     let unchanged = match read(&path) {
         Ok(None) => return Ok(()),
         Ok(Some(bytes)) => sha256(&bytes).is_ok_and(|hash| matches_record(record, name, &hash)),

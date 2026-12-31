@@ -1340,7 +1340,7 @@ dependencies = [
 
 [[package]]
 name = "cerebro"
-version = "0.0.1-dev82"
+version = "0.0.1-dev84"
 dependencies = [
  "agent-chat",
  "cerebro-core",
@@ -1358,8 +1358,11 @@ dependencies = [
  "image",
  "serde",
  "serde_json",
+ "sha2 0.10.9",
  "tokio",
  "uuid",
+ "winapi-util",
+ "windows-sys 0.61.2",
  "x11-clipboard",
 ]
 
@@ -1384,6 +1387,7 @@ dependencies = [
  "tokio",
  "twayblade-core",
  "twayblade-media",
+ "uds_windows",
  "uuid",
  "zeroize",
 ]

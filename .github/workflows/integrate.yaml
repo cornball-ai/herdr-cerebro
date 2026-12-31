@@ -13,6 +13,110 @@ permissions:
   contents: read
 
 jobs:
+  preview-notices:
+    name: Inventory preview dependencies
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'pull_request' && github.head_ref == 'port/mac-windows' &&
+       github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-26.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rust-docs
+      - name: Collect licenses from the two locked runtime graphs
+        run: |
+          bash app/scripts/preview.sh notices aarch64-apple-darwin
+          bash app/scripts/preview.sh notices x86_64-pc-windows-msvc
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: preview-inventory
+          path: inventory/
+          if-no-files-found: error
+          retention-days: 7
+
+  preview:
+    name: Test preview on ${{ matrix.target }}
+    needs: preview-notices
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 100
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-latest
+            target: aarch64-apple-darwin
+          - os: windows-latest
+            target: x86_64-pc-windows-msvc
+    steps:
+      - uses: actions/checkout@v7
+        # Keep Git Bash scripts and embedded mod sources byte-identical.
+        env:
+          GIT_CONFIG_COUNT: "1"
+          GIT_CONFIG_KEY_0: core.autocrlf
+          GIT_CONFIG_VALUE_0: "false"
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: preview-inventory
+          path: inventory
+      - name: Build the chat-only binaries and test installation and removal
+        shell: bash
+        run: bash app/scripts/preview.sh package ${{ matrix.target }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: preview-${{ matrix.target }}
+          path: ${{ matrix.target }}.tar.gz
+          if-no-files-found: error
+          retention-days: 7
+
+  desktop:
+    name: Native helpers on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+    timeout-minutes: 70
+    env:
+      CARGO_INCREMENTAL: "0"
+      CARGO_PROFILE_DEV_DEBUG: "0"
+      CARGO_PROFILE_TEST_DEBUG: "0"
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - name: Exercise Agent Chat with synthetic journals
+        run: |
+          cargo test --locked -p cerebro-core --features terminal
+          cargo test --locked -p agent-chat --features reader
+          cargo build --locked -p agent-chat --features reader --bins
+          cargo build --locked -p cerebro --no-default-features --features agent-chat \
+            --bin cerebro-agent-reader
+          node app/checks/agent-port.mjs
+      - name: Build the Matrix worker and installer with native WebRTC
+        run: |
+          cargo build --locked -p cerebro --bin cerebro
+          cargo test --locked -p cerebro-matrix --lib -- service::polling download::tests \
+            call_video::tests start_menu_can_find finder_can_start
+          cargo clippy --locked -p cerebro -p cerebro-matrix -p cerebro-core -p agent-chat \
+            --bins --tests --no-deps -- -D warnings
+      - name: Install and remove the add-on in an isolated profile
+        run: node app/checks/addon-port.mjs
+
   advisories:
     name: Rust dependency advisories
     runs-on: ubuntu-26.04
@@ -53,6 +157,7 @@ jobs:
           components: clippy, rustfmt
       - name: Check formatting
         run: |
+          sh app/checks/platforms.sh
           cargo fmt --check -p cerebro -p cerebro-core -p cerebro-matrix -p agent-chat \
             -p cerebro-launcher -p cerebro-media -p replide
       - name: Check installed and bundled Herdr launchers
@@ -80,6 +185,7 @@ jobs:
           cargo test --locked -p replide
           sh app/checks/replide.sh
           cargo test --locked -p cerebro-matrix
+          cargo test --locked -p cerebro-matrix --no-default-features --lib chat_only_has_no_calls
           cargo test --locked -p cerebro --no-default-features --features matrix
           cargo test --locked -p cerebro --no-default-features --features agent-chat
       - name: Check the optional camera sender without a GPU
@@ -91,7 +197,13 @@ jobs:
           cargo tree --locked -p cerebro --edges normal > "$RUNNER_TEMP/cerebro-tree"
           if grep -Fq shiguredo_nvcodec "$RUNNER_TEMP/cerebro-tree"; then exit 1; fi
       - name: Verify independent dependencies and switch installed features
-        run: sh app/checks/features.sh
+        run: |
+          sh app/checks/features.sh
+          cargo build --locked -p agent-chat --features reader --bins
+          cargo build --locked -p cerebro --no-default-features --features agent-chat \
+            --bin cerebro-agent-reader
+          node app/checks/agent-port.mjs
+          node app/checks/addon-port.mjs
       - name: Upgrade from the PR base and reopen encrypted history
         run: |
           if git cat-file -e HEAD^1:app/Cargo.toml 2>/dev/null; then

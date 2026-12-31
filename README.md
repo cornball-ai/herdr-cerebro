@@ -12,6 +12,13 @@ whenever you like.
 [Install on Linux](#before-you-start) · [Build from source](BUILD.md#build-the-linux-bundle) ·
 [Rust workspace](Cargo.toml) · [Herdr layout](RECIPE.md)
 
+**Mac and Windows testers** can [download dev84][preview] or
+[build it locally](BUILD.md#build-the-add-on-on-macos-or-windows).
+It includes Matrix messaging and Agent Chat for Apple Silicon and Windows x64.
+These unsigned builds omit calls. The Linux instructions below use dev82.
+
+[preview]: https://github.com/cornball-ai/herdr-cerebro/releases/tag/v0.0.1-dev84
+
 ![Cerebro in Herdr with a sample Matrix room](preview.png)
 
 The installer adds the layout, five mods and their Rust helpers to your
@@ -20,7 +27,7 @@ the installer to enable Matrix and Agent Chat.
 
 ## Before you start
 
-This preview runs on Linux x86-64. It needs Herdr App, Herdr Core (`hc`)
+The Linux download runs on x86-64. It needs Herdr App, Herdr Core (`hc`)
 and the ALSA library (`libasound.so.2`). We tested Herdr App 0.1.21.
 If you only have the terminal UI, install
 [Herdr App](https://github.com/herdrdev/herdr-app#install) first.

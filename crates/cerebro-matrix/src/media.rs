@@ -3,7 +3,9 @@
 
 //! Resolve attachments inside the Matrix worker. The panel gets an opaque
 //! handle and bounded display images. It never receives decryption keys.
-use crate::{IO, Result, ensure, player::Player, write};
+#[cfg(target_os = "linux")]
+use crate::player::Player;
+use crate::{IO, Result, ensure, write};
 use matrix_sdk::{
     Client, Room,
     reqwest::{self, Url},
@@ -318,6 +320,7 @@ fn audio_info(content: &Value) -> Value {
 #[derive(Clone)]
 pub struct Asset {
     kind: &'static str,
+    #[cfg(target_os = "linux")]
     image_event: bool,
     thumbnail: Option<MediaSource>,
     source: Option<MediaSource>,
@@ -332,6 +335,10 @@ impl Asset {
         self.kind == "link"
     }
     pub fn parse(content: &Value, item: &Value) -> Option<Self> {
+        Self::parse_for(content, item, cfg!(target_os = "linux"))
+    }
+
+    fn parse_for(content: &Value, item: &Value, playback: bool) -> Option<Self> {
         if item["locked"] == true || item["tool"] == true {
             return None;
         }
@@ -352,6 +359,7 @@ impl Asset {
                     .unwrap_or_default();
                 return Some(Self {
                     kind: "link",
+                    #[cfg(target_os = "linux")]
                     image_event: false,
                     thumbnail: None,
                     embedded,
@@ -364,9 +372,16 @@ impl Asset {
             }
             _ => return None,
         };
+        // Until a native decoder has its own sandbox, offer an explicit
+        // download. Never pass a media URL or the plaintext to a shell.
+        let presented = match kind {
+            "animation" if !playback && content["msgtype"] == "m.image" => "image",
+            "animation" | "video" | "audio" if !playback => "file",
+            _ => kind,
+        };
         let source = serde_json::from_value(content.clone()).ok()?;
         let info = &content["info"];
-        let thumbnail = if kind != "animation" {
+        let thumbnail = if presented != "animation" {
             None
         } else if let Some(file) = info.get("thumbnail_file") {
             serde_json::from_value(file.clone())
@@ -380,15 +395,16 @@ impl Asset {
             None
         };
         Some(Self {
-            kind,
+            kind: presented,
+            #[cfg(target_os = "linux")]
             image_event: content["msgtype"] == "m.image",
             thumbnail,
             source: Some(source),
             url: None,
             embedded: None,
-            audio: (kind == "audio").then(|| audio_info(content)),
+            audio: (presented == "audio").then(|| audio_info(content)),
             size: content["info"]["size"].as_u64().unwrap_or(0),
-            save_as: download_name(content, kind),
+            save_as: download_name(content, if kind == "audio" { kind } else { presented }),
         })
     }
 }
@@ -701,12 +717,14 @@ impl Poster {
         .map_err(|_| FAILED)?
     }
 
+    #[cfg(target_os = "linux")]
     async fn decode(data: Vec<u8>, dir: &Path) -> Result<Self> {
         let mut player = Player::open(Uuid::new_v4(), data, cerebro_media::STILL, dir)?;
         player.first_frame().await?;
         Self::take(&mut player)
     }
 
+    #[cfg(target_os = "linux")]
     fn take(player: &mut Player) -> Result<Self> {
         let (path, value) = player.take_picture().ok_or(FAILED)?;
         Ok(Self(path, value))
@@ -720,6 +738,7 @@ impl Drop for Poster {
 
 enum Data {
     Card(Value),
+    #[cfg(target_os = "linux")]
     Clip(Vec<u8>),
     Poster(Poster),
     Document(crate::download::Saved),
@@ -780,6 +799,7 @@ async fn fetch(
         if small { MAX_IMAGE } else { MAX },
     )
     .await?;
+    #[cfg(target_os = "linux")]
     if poster {
         let dir = path.parent().ok_or(IO)?;
         let fallback = asset.image_event.then(|| data.clone());
@@ -804,7 +824,10 @@ async fn fetch(
                 .map_err(|_| FAILED)??;
         return Ok(Data::Document(saved));
     }
-    Ok(Data::Clip(data))
+    #[cfg(target_os = "linux")]
+    return Ok(Data::Clip(data));
+    #[cfg(not(target_os = "linux"))]
+    Err(FAILED)
 }
 
 struct Entry {
@@ -883,6 +906,7 @@ impl Drop for Detail {
     }
 }
 
+#[cfg(target_os = "linux")]
 fn copy_picture(path: PathBuf) -> Result<crate::clipboard::ImageSelection> {
     if !path.symlink_metadata().is_ok_and(|m| m.is_file()) {
         return Err(STALE);
@@ -899,8 +923,10 @@ fn copy_picture(path: PathBuf) -> Result<crate::clipboard::ImageSelection> {
 #[derive(Default)]
 pub struct Gallery {
     detail: Option<Detail>,
+    #[cfg(target_os = "linux")]
     clipboard: Option<crate::clipboard::ImageSelection>,
     entries: HashMap<Uuid, Entry>,
+    #[cfg(target_os = "linux")]
     player: Option<Player>,
     dir: PathBuf,
 }
@@ -995,6 +1021,7 @@ impl Gallery {
         }
     }
     pub fn expire(&mut self) {
+        #[cfg(target_os = "linux")]
         if self.player.as_ref().is_some_and(Player::expired) {
             self.player = None;
         }
@@ -1016,6 +1043,11 @@ impl Gallery {
             .as_ref()
             .and_then(|card| card.get("picture"))
             .ok_or(STALE)?;
+        #[cfg(not(target_os = "linux"))]
+        if copy {
+            return Err("Image copying is unavailable on this desktop.");
+        }
+        #[cfg(target_os = "linux")]
         if copy {
             // Copy what's available now. A slow download must never overwrite
             // a more recent clipboard selection when it finally finishes.
@@ -1071,6 +1103,7 @@ impl Gallery {
             return Err(STALE);
         }
         if action == "stop-media" {
+            #[cfg(target_os = "linux")]
             if self.player.as_ref().is_some_and(|p| p.id == id) {
                 self.player = None;
             }
@@ -1080,14 +1113,14 @@ impl Gallery {
             return Ok(json!({"ended":true}));
         }
         let save_audio = action == "save-audio";
-        if save_audio
-            && (entry.asset.kind != "audio"
-                || entry.job.is_some()
-                || self.player.as_ref().is_some_and(|p| p.id == id))
-        {
+        if save_audio && (entry.asset.kind != "audio" || entry.job.is_some()) {
             return Err(STALE);
         }
+        #[cfg(target_os = "linux")]
         if let Some(player) = self.player.as_mut().filter(|p| p.id == id) {
+            if save_audio {
+                return Err(STALE);
+            }
             let mut result = player.poll(action).await;
             if animation
                 && let Ok(value) = &mut result
@@ -1168,6 +1201,7 @@ impl Gallery {
                 }
                 Ok(info)
             }
+            #[cfg(target_os = "linux")]
             Data::Clip(data) => {
                 self.player = None;
                 self.player = Some(Player::open(
@@ -1190,6 +1224,28 @@ impl Gallery {
 mod tests {
     use super::*;
     #[test]
+    fn without_a_sandbox_clips_need_explicit_downloads() -> Result<()> {
+        for (msgtype, file) in [
+            ("m.audio", "voice.ogg"),
+            ("m.video", "clip.mp4"),
+            ("m.file", "clip.gif"),
+        ] {
+            let event = json!({"msgtype":msgtype,"body":file,"url":"mxc://example.org/a"});
+            let asset = Asset::parse_for(&event, &json!({}), false).ok_or(FAILED)?;
+            assert_eq!(asset.kind, "file");
+            assert_eq!(asset.save_as.as_deref(), Some(file));
+            assert!(asset.audio.is_none());
+        }
+        let gif = json!({"msgtype":"m.image","body":"demo.gif","url":"mxc://example.org/b"});
+        assert_eq!(
+            Asset::parse_for(&gif, &json!({}), false)
+                .ok_or(FAILED)?
+                .kind,
+            "image"
+        );
+        Ok(())
+    }
+    #[test]
     fn animation_needs_a_gif_or_bridge_metadata() -> Result<()> {
         let mut video = json!({"msgtype":"m.video","body":"signal-2000-01-01-090000.mp4",
             "info":{"mimetype":"video/mp4","fi.mau.autoplay":true}});
@@ -1197,11 +1253,11 @@ mod tests {
         video["info"]["fi.mau.gif"] = true.into();
         assert!(animation(&video));
         video["url"] = "mxc://example.org/clip".into();
-        let clip = Asset::parse(&video, &json!({})).ok_or(FAILED)?;
+        let clip = Asset::parse_for(&video, &json!({}), true).ok_or(FAILED)?;
         assert_eq!(clip.kind, "animation");
         assert_eq!(clip.save_as.as_deref(), video["body"].as_str());
         video["info"]["thumbnail_url"] = "mxc://example.org/thumb".into();
-        let clip = Asset::parse(&video, &json!({})).ok_or(FAILED)?;
+        let clip = Asset::parse_for(&video, &json!({}), true).ok_or(FAILED)?;
         assert!(matches!(clip.thumbnail, Some(MediaSource::Plain(_))));
         video["filename"] = "demo.mp4".into();
         video["body"] = "Caption".into();

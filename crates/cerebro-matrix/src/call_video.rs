@@ -5,14 +5,9 @@
 //! Keep encoding off the call controls socket. A slow reader skips frames.
 use crate::{IO, Result, app_home, service::worker_dir};
 use serde_json::{Value, json};
-use std::{
-    collections::VecDeque,
-    fs,
-    os::unix::fs::{OpenOptionsExt, symlink},
-    path::{Path, PathBuf},
-    sync::Arc,
-    time::Duration,
-};
+#[cfg(unix)]
+use std::path::PathBuf;
+use std::{collections::VecDeque, fs, path::Path, sync::Arc, time::Duration};
 use tokio::sync::{mpsc, watch};
 use twayblade_core::calls::{CallState, CallVideoTrack, Participant, VideoSource};
 use twayblade_media::{LatestFrame, VideoFrame, VideoTracks};
@@ -166,11 +161,16 @@ impl View {
 }
 
 struct Picture {
+    #[cfg(unix)]
     path: PathBuf,
+    #[cfg(unix)]
     link: PathBuf,
+    #[cfg(windows)]
+    _temporary: fs::File,
     info: Value,
 }
 
+#[cfg(unix)]
 impl Drop for Picture {
     fn drop(&mut self) {
         let _ = fs::remove_file(&self.link);
@@ -179,15 +179,43 @@ impl Drop for Picture {
 }
 
 impl Picture {
+    #[cfg(windows)]
+    fn create(_runtime: &Path, profile: &Path, frame: &VideoFrame, size: u32) -> Result<Self> {
+        use std::os::windows::fs::OpenOptionsExt;
+        // A normal Windows account may not create symlinks. Keep the only
+        // copy in the private profile and let the OS delete it on exit.
+        const DELETE_ON_CLOSE: u32 = 0x0400_0000;
+        const TEMPORARY: u32 = 0x100;
+        let image = thumbnail(frame, size)?;
+        let name = format!("call-{}.jpg", Uuid::new_v4());
+        let mut file = fs::File::options()
+            .create_new(true)
+            .write(true)
+            .attributes(TEMPORARY)
+            .custom_flags(DELETE_ON_CLOSE)
+            .open(profile.join(&name))
+            .map_err(|_| IO)?;
+        image::codecs::jpeg::JpegEncoder::new_with_quality(&mut file, 78)
+            .encode_image(&image)
+            .map_err(|_| IO)?;
+        Ok(Self {
+            _temporary: file,
+            info: json!({"file":name,"width":image.width(),"height":image.height()}),
+        })
+    }
+
+    #[cfg(unix)]
     fn create(runtime: &Path, profile: &Path, frame: &VideoFrame, size: u32) -> Result<Self> {
+        use std::os::unix::fs::{OpenOptionsExt, symlink};
         let image = thumbnail(frame, size)?;
         let name = format!("call-{}.jpg", Uuid::new_v4());
         let path = runtime.join(&name);
         let link = profile.join(&name);
-        let mut file = fs::File::options()
+        let mut options = fs::File::options();
+        options.mode(0o600);
+        let mut file = options
             .create_new(true)
             .write(true)
-            .mode(0o600)
             .open(&path)
             .map_err(|_| IO)?;
         // Only a disposable link goes into the profile. Don't link until the
@@ -229,9 +257,12 @@ pub fn cleanup(runtime: &Path, profile: &Path) {
                 continue;
             }
             let path = entry.path();
-            if (dir == runtime && entry.file_type().is_ok_and(|kind| kind.is_file()))
-                || (dir == profile && fs::read_link(&path).is_ok_and(|p| p == runtime.join(name)))
-            {
+            #[cfg(unix)]
+            let stale = (dir == runtime && entry.file_type().is_ok_and(|kind| kind.is_file()))
+                || (dir == profile && fs::read_link(&path).is_ok_and(|p| p == runtime.join(name)));
+            #[cfg(windows)]
+            let stale = cerebro_core::windows::open_regular(&path).is_ok();
+            if stale {
                 let _ = fs::remove_file(path);
             }
         }
@@ -265,7 +296,8 @@ fn thumbnail(frame: &VideoFrame, size: u32) -> Result<image::RgbImage> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::os::unix::fs::PermissionsExt;
+    #[cfg(unix)]
+    use std::os::unix::fs::{PermissionsExt, symlink};
 
     fn frame(rotation: u16) -> Result<VideoFrame> {
         VideoFrame::new(2, 1, rotation, 0, vec![1, 2, 3, 255, 4, 5, 6, 255]).map_err(|_| IO)
@@ -345,6 +377,7 @@ mod tests {
         Ok(())
     }
 
+    #[cfg(unix)]
     #[tokio::test]
     async fn preview_lifetime() -> Result<()> {
         // Set the desktop directories only in an isolated child test process.
@@ -354,6 +387,9 @@ mod tests {
         let home = std::env::temp_dir().join(Uuid::new_v4().to_string());
         crate::ensure(&home)?;
         let status = std::process::Command::new(std::env::current_exe().map_err(|_| IO)?)
+            .env_clear()
+            .env("HOME", &home)
+            .env("TMPDIR", &home)
             .env("XDG_RUNTIME_DIR", &home)
             .env("XDG_CONFIG_HOME", home.join("config"))
             .env("CEREBRO_PREVIEW_TEST_HOME", &home)
@@ -373,6 +409,7 @@ mod tests {
         fs::remove_dir_all(home).map_err(|_| IO)
     }
 
+    #[cfg(unix)]
     async fn check_feeds(home: &Path) -> Result<()> {
         let profile = app_home()?.join("private-room");
         let runtime = worker_dir()?;
@@ -410,6 +447,29 @@ mod tests {
         fs::write(home.join("success"), []).map_err(|_| IO)
     }
 
+    #[cfg(windows)]
+    #[test]
+    fn preview_is_readable_and_disappears_on_close_without_symlinks() -> Result<()> {
+        let dir = std::env::temp_dir().join(Uuid::new_v4().to_string());
+        crate::ensure(&dir)?;
+        let picture = Picture::create(&dir, &dir, &frame(90)?, 512)?;
+        let file = dir.join(picture.info["file"].as_str().ok_or(IO)?);
+        assert!(!file.is_symlink());
+        assert_eq!(image::image_dimensions(&file).map_err(|_| IO)?, (1, 2));
+        drop(picture);
+        assert!(!file.exists());
+        let runtime = dir.join("runtime");
+        crate::ensure(&runtime)?;
+        fs::write(&file, b"interrupted").map_err(|_| IO)?;
+        let other = dir.join("call-portrait.jpg");
+        fs::write(&other, b"keep").map_err(|_| IO)?;
+        cleanup(&runtime, &dir);
+        assert!(!file.exists());
+        assert!(other.is_file());
+        fs::remove_dir_all(dir).map_err(|_| IO)
+    }
+
+    #[cfg(unix)]
     #[test]
     fn only_links_enter_profile_and_crash_cleanup_preserves_unrelated_files() -> Result<()> {
         let runtime = std::env::temp_dir().join(Uuid::new_v4().to_string());

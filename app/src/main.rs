@@ -4,16 +4,38 @@
 #[cfg(not(any(feature = "matrix", feature = "agent-chat", feature = "replide")))]
 compile_error!("Enable matrix, agent-chat or replide.");
 
+#[cfg(any(
+    unix,
+    all(feature = "matrix", feature = "agent-chat", not(feature = "replide"))
+))]
 mod assets;
+#[cfg(unix)]
 mod development;
 #[cfg(all(feature = "matrix", feature = "agent-chat", not(feature = "replide")))]
 mod gallery;
+#[cfg(unix)]
 mod launch;
+#[cfg(any(
+    unix,
+    all(feature = "matrix", feature = "agent-chat", not(feature = "replide"))
+))]
 mod layout;
+#[cfg(unix)]
 mod onboarding;
+#[cfg(any(
+    unix,
+    all(feature = "matrix", feature = "agent-chat", not(feature = "replide"))
+))]
 mod shortcuts;
 
-use cerebro_core::{IO, Result, app_home, ensure, read_json, save, write};
+use cerebro_core::Result;
+#[cfg(unix)]
+use cerebro_core::save;
+#[cfg(any(
+    unix,
+    all(feature = "matrix", feature = "agent-chat", not(feature = "replide"))
+))]
+use cerebro_core::{IO, app_home, ensure, read_json, write};
 use serde_json::{Value, json};
 use std::io::IsTerminal;
 
@@ -27,6 +49,8 @@ const NVENC: bool = cfg!(all(
 #[cfg(feature = "matrix")]
 const MATRIX_BUILD: &str = if NVENC {
     concat!(env!("CARGO_PKG_VERSION"), "+nvenc")
+} else if !cfg!(feature = "calls") {
+    concat!(env!("CARGO_PKG_VERSION"), "+chat")
 } else {
     env!("CARGO_PKG_VERSION")
 };
@@ -59,6 +83,24 @@ fn command(action: &str, args: impl Iterator<Item = String>) -> Result<Value> {
 fn main() {
     let mut args = std::env::args().skip(1);
     match args.next().as_deref() {
+        None | Some("--install" | "--core" | "--separate" | "--dev")
+            if cfg!(all(
+                target_os = "macos",
+                feature = "matrix",
+                feature = "agent-chat",
+                not(feature = "replide")
+            )) =>
+        {
+            eprintln!("On macOS, install Herdr first, then run ./cerebro --install-herdr.");
+            std::process::exit(2);
+        }
+        #[cfg(windows)]
+        None | Some("--install" | "--core" | "--separate" | "--dev") => {
+            eprintln!("On Windows, install Herdr first, then run .\\cerebro.exe --install-herdr.");
+            std::process::exit(2);
+        }
+        #[cfg(all(windows, feature = "matrix"))]
+        Some("--room-placeholder") => std::thread::sleep(std::time::Duration::from_secs(20)),
         #[cfg(all(feature = "matrix", feature = "agent-chat", not(feature = "replide")))]
         Some(
             action @ ("--install-herdr" | "--uninstall-herdr" | "--export-herdr"
@@ -69,6 +111,7 @@ fn main() {
                 std::process::exit(1);
             }
         }
+        #[cfg(unix)]
         Some("--dev") => {
             if let Err(error) = development::start(args) {
                 launch::report(error);
@@ -80,10 +123,12 @@ fn main() {
             "{}",
             json!({
                 "matrix": cfg!(feature = "matrix"), "agent-chat": cfg!(feature = "agent-chat"),
+                "calls": cfg!(feature = "calls"),
                 "replide": cfg!(feature = "replide"),
                 "nvenc": NVENC
             })
         ),
+        #[cfg(unix)]
         op @ (None | Some("--install" | "--core" | "--separate")) => {
             let install = op == Some("--install");
             let request = onboarding::Request::parse(op, args);

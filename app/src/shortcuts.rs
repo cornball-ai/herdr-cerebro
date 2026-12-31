@@ -178,12 +178,14 @@ fn without(source: &str, chord: &str, action: &str, expected: &Value) -> Result<
     Err(INVALID)
 }
 
+#[cfg_attr(windows, allow(dead_code))] // Only the managed launcher applies global keys.
 pub struct Plan {
     original: Option<String>,
     replacement: Option<String>,
     marker: &'static [u8],
 }
 
+#[cfg_attr(windows, allow(dead_code))]
 impl Plan {
     pub fn apply(self, path: &Path) -> Result<()> {
         if let Some(next) = self.replacement {
@@ -204,6 +206,7 @@ impl Plan {
     }
 }
 
+#[cfg_attr(windows, allow(dead_code))]
 pub fn prepare(path: &Path, seed: &Path) -> Result<Option<Plan>> {
     let missing = !path.try_exists().map_err(|_| IO)?;
     if path.is_symlink() {

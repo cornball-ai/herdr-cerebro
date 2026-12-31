@@ -1,7 +1,7 @@
 #!/bin/bash
 # SPDX-FileCopyrightText: 2026-Present cornball.ai
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# Generate an inventory for the selected Linux binaries, excluding other
+# Generate an inventory for the selected binaries, excluding other
 # workspace apps, development tools, build dependencies and proc macros.
 set -euo pipefail
 umask 077
@@ -13,10 +13,14 @@ variant=${2:-both}
 flavor=${variant%-nvenc}
 case "$flavor" in
     both) args=(-p cerebro -p agent-chat -p cerebro-media) ;;
-    matrix) args=(-p cerebro -p cerebro-media --no-default-features --features cerebro/matrix) ;;
+    matrix) args=(-p cerebro -p cerebro-media --no-default-features --features cerebro/calls) ;;
     agent-chat) args=(-p cerebro -p agent-chat --no-default-features --features cerebro/agent-chat) ;;
     replide) args=(-p replide) ;;
-    *) echo 'Expected both, matrix, agent-chat or replide.' >&2; exit 2 ;;
+    aarch64-apple-darwin|x86_64-pc-windows-msvc)
+        target=$flavor
+        args=(-p cerebro -p agent-chat --no-default-features
+              --features cerebro/matrix,cerebro/agent-chat) ;;
+    *) echo 'Unknown package or target.' >&2; exit 2 ;;
 esac
 metadata=()
 if [[ $flavor != "$variant" ]]; then
@@ -50,6 +54,9 @@ while IFS=$'\t' read -r name version license manifest; do
         livekit-protocol) files+=("$dir/protocol/LICENSE") ;;
         cerebro|cerebro-core|cerebro-matrix|cerebro-media|agent-chat|replide) files+=(app/LICENSE) ;;
         twayblade-*) files+=(matrix/LICENSE) ;;
+        block2|objc2|objc2-encode|objc2-foundation)
+            [[ "$license" == MIT ]] || exit 1
+            files+=(app/standalone/OBJC2-NOTICES) ;;
         libwebrtc|webrtc-sys) files+=(matrix/vendor/LICENSE-APACHE) ;;
         decancer|dasp_sample|oauth2-reqwest|pbjson|pbjson-types|ruma|ruma-*|v4l2-sys-mit)
             files+=(app/standalone/DEPENDENCY-NOTICES) ;;
@@ -68,7 +75,8 @@ while IFS=$'\t' read -r name version license manifest; do
     if [[ "$found" == no ]]; then
         # Some upstream crates omit the workspace's shared license file.
         case "$license" in
-            Apache-2.0|MIT/Apache-2.0) file=app/standalone/HERDR-LICENSE ;;
+            Apache-2.0|MIT/Apache-2.0|'MIT OR Apache-2.0'|'Zlib OR Apache-2.0 OR MIT')
+                file=app/standalone/HERDR-LICENSE ;;
             MPL-2.0) file=/usr/share/common-licenses/MPL-2.0 ;;
             *) echo "Missing notice for $name $version ($license)" >&2; exit 1 ;;
         esac

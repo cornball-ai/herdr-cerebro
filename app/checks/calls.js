@@ -4,8 +4,22 @@
 import { theme } from "herdr";
 import Direct from "./direct.js";
 import { imageSize, PictureView } from "./media.js";
+import { helperPath, imageClipboard, sameProfile } from "./desktop.js";
+import { canReply, useGalleryHelper } from "./modes.js";
 
 function checkImageViewer(cx) {
+  if (!imageClipboard("linux") || imageClipboard("macos") || imageClipboard("windows"))
+    throw Error("Only offer Copy image on a desktop with clipboard support");
+  const root="C:/Herdr profile";
+  if (!sameProfile(root,"c:\\Herdr profile\\","windows") ||
+      sameProfile(root,"C:/Other","windows") || sameProfile(null,root,"windows") ||
+      sameProfile("/Profile","/profile","macos") || sameProfile("/Profile","/profile","linux"))
+    throw Error("Wrong profile comparison for this desktop");
+  if (helperPath(false,"windows",root)!==root+"/private-room/helper.exe" ||
+      helperPath(true,"windows",root)!==root+"/mods/cerebro-agent/reader.exe" ||
+      helperPath(false,"macos","/test")!=="/test/private-room/helper" ||
+      helperPath(true,"linux","/test")!=="/test/mods/cerebro-agent/reader")
+    throw Error("Wrong helper for this desktop or profile");
   const pic={w:1600,h:800,file:"00112233-4455-6677-8899-aabbccddeeff.png"};
   const size={width:1200,height:700};
   const fit=imageSize(pic,size);
@@ -78,6 +92,9 @@ export default class CallCheck extends Direct {
   shown() { return true; }
   init(p,cx) {
     super.init(p,cx);
+    if (canReply("windows") || !canReply("macos")) throw Error("Standalone chat permissions");
+    useGalleryHelper();
+    if (!canReply("windows")) throw Error("Missing Windows add-on composer");
     checkReadVisibility();
     this.viewers=checkImageViewer(cx);
     checkComposeShortcut();

@@ -217,7 +217,7 @@ fn row(event: &Value, owner: &str, peer: &str, speakers: &Speakers) -> Option<Va
     let mut item = json!({"sender":sender,"text":text,"mine":mine,"time":ts,"locked":locked,"thread":thread,
         "event":event["event_id"].as_str(),"clipped":clipped,"mentions":mentions(content),
         "bot":!locked && speakers.bot(sender,owner,content)});
-    if !locked && let Some(rows) = crate::calls::captions::saved(content, sender, peer, owner) {
+    if !locked && let Some(rows) = crate::captions::saved(content, sender, peer, owner) {
         item["transcript"] = rows;
         item["omitted"] = json!(content["ai.cornball.voice"]["omitted"] == true);
     }
@@ -1158,9 +1158,7 @@ impl Activity {
             for event in update.timeline.events {
                 if let Ok(raw) = serde_json::from_str::<Value>(event.raw().json().get()) {
                     refresh_topics |= topics::invalidates(&raw);
-                    if let Some(at) =
-                        recent_join(owner, &raw, twayblade_core::calls::ringing::now_ms())
-                    {
+                    if let Some(at) = recent_join(owner, &raw, crate::now_ms()) {
                         self.joined(room, at);
                     }
                     changed |= self.incoming(room, owner, &raw);
@@ -1213,7 +1211,7 @@ async fn recently_joined(rooms: Vec<Room>, feed: Feed) {
             .get_state_event(StateEventType::RoomMember, owner)
             .await
             && let Ok(raw) = serde_json::to_value(event)
-            && let Some(at) = recent_join(owner, &raw, twayblade_core::calls::ringing::now_ms())
+            && let Some(at) = recent_join(owner, &raw, crate::now_ms())
             && room.state() == matrix_sdk::RoomState::Joined
             && let Ok(mut f) = feed.lock()
         {
@@ -1263,12 +1261,14 @@ async fn watch(client: matrix_sdk::Client, feed: Feed) {
 }
 // The call bar has its own socket. It never waits behind timeline reads,
 // uploads or room searches. It can only control an existing local call.
+#[cfg(feature = "calls")]
 #[derive(Clone)]
 pub struct CallBar {
     calls: Arc<tokio::sync::Mutex<crate::calls::Calls>>,
     feed: Feed,
 }
 
+#[cfg(feature = "calls")]
 impl CallBar {
     pub async fn request(&self, req: &Value) -> Result<Value> {
         let args = &req["args"];
@@ -1322,6 +1322,7 @@ struct RoomView {
 }
 
 pub struct Live {
+    #[cfg(feature = "calls")]
     pub bar: CallBar,
     gallery: crate::media::Gallery,
     pager: pager::Pager,
@@ -1374,6 +1375,7 @@ impl Live {
         Ok(())
     }
 
+    #[cfg(feature = "calls")]
     pub async fn in_call(&self) -> bool {
         self.bar.calls.lock().await.in_call()
     }
@@ -1418,6 +1420,7 @@ impl Live {
         activity.persist()?;
         activity.save_dates();
         let feed = Arc::new(Mutex::new(activity));
+        #[cfg(feature = "calls")]
         let calls = Arc::new(tokio::sync::Mutex::new(crate::calls::Calls::new(
             desktop.client.clone(),
         )));
@@ -1447,6 +1450,7 @@ impl Live {
         ));
         tokio::spawn(watch(desktop.client.clone(), feed.clone()));
         Ok(Self {
+            #[cfg(feature = "calls")]
             bar: CallBar {
                 calls,
                 feed: feed.clone(),
@@ -1520,7 +1524,7 @@ impl Live {
         }
         // The app knows which tabs still exist. Supply a second route for
         // unread rooms without a live tab. No Matrix ID in argv or shared state.
-        let now = twayblade_core::calls::ringing::now_ms();
+        let now = crate::now_ms();
         for (id, unread) in &feed.unread {
             if unread.count == 0
                 && (now.saturating_sub(unread.latest) >= RECENT_JOIN_MS
@@ -1926,6 +1930,7 @@ impl Live {
             .links
             .iter()
             .position(|l| self.matches(&l.path(&self.dir), space, tab));
+        #[cfg(feature = "calls")]
         if sidebar && action == "open-call" {
             let room = self.bar.calls.lock().await.incoming_room(key)?;
             let list = self.catalog(Some(&room)).await?;
@@ -1951,7 +1956,9 @@ impl Live {
                 | "seek-forward"
                 | "open-document"
                 | "save-audio"
-        ) || crate::player::seek_fraction(action).is_some();
+        );
+        #[cfg(target_os = "linux")]
+        let media = media || crate::player::seek_fraction(action).is_some();
         match action {
             "room-create" | "room-search" if primary && link.is_none() => {
                 return self.room_form(action, &req["body"]).await;
@@ -2073,6 +2080,11 @@ impl Live {
             binding.draft_key = Some(Uuid::new_v4());
             return Ok(json!({"ok":true}));
         }
+        #[cfg(not(feature = "calls"))]
+        if action == "audio" {
+            return Err("Calls are unavailable in this build.");
+        }
+        #[cfg(feature = "calls")]
         if action == "audio" {
             let offline = self.feed.lock().map_err(|_| IO)?.offline;
             if !b.peer.is_empty() && room.active_members_count() > 2 {
@@ -2080,10 +2092,7 @@ impl Live {
             }
             let mut calls = self.bar.calls.lock().await;
             calls.refresh();
-            crate::calls::check_click(
-                &req["body"]["issued"],
-                twayblade_core::calls::ringing::now_ms(),
-            )?;
+            crate::calls::check_click(&req["body"]["issued"], crate::now_ms())?;
             return calls
                 .begin(room, b.draft_key(), &b.peer, &b.label, key, offline)
                 .await;
@@ -2194,6 +2203,7 @@ impl Live {
             .snapshot(&room, &b.peer, readers_epoch, &mut portraits)
             .await;
         result["photos"] = self.photos.snapshot(&room, &self.dir, &portraits);
+        #[cfg(feature = "calls")]
         {
             let mut calls = self.bar.calls.lock().await;
             calls.refresh();

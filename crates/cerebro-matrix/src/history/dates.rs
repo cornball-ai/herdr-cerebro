@@ -4,7 +4,7 @@
 //! Display dates have a longer lifetime than unread counts. Keep just the
 //! observed message time in the same private account slot as those counts.
 use super::{Activity, Feed, RECENT_JOIN_MS};
-use crate::save;
+use crate::{now_ms, save};
 use matrix_sdk::{
     Client, Room, RoomState, deserialized_responses::TimelineEvent,
     latest_events::LatestEventValue, room::MessagesOptions, ruma::RoomId,
@@ -12,7 +12,6 @@ use matrix_sdk::{
 use serde_json::Value;
 use std::time::Duration;
 use tokio::task::JoinSet;
-use twayblade_core::calls::ringing::now_ms;
 
 pub(super) fn is_message(event: &Value) -> bool {
     event["unsigned"]["redacted_because"].is_null()

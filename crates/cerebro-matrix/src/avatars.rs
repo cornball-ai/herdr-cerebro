@@ -457,25 +457,32 @@ mod tests {
         fs::create_dir(&root)?;
         let old = root.join("0123456789abcdef.png");
         let keep = root.join("custom.png");
-        let link = root.join("fedcba9876543210.png");
-        let alias = root.with_extension("link");
         fs::write(&old, b"image")?;
         fs::write(&keep, b"other")?;
-        std::os::unix::fs::symlink(&keep, &link)?;
-        std::os::unix::fs::symlink(&root, &alias)?;
         let now = fs::metadata(&old)?.modified()?;
         let later = now + Duration::from_secs(31 * 86400);
         prune(&root, now);
-        prune(&alias, later);
+        #[cfg(unix)]
+        {
+            let alias = root.with_extension("link");
+            std::os::unix::fs::symlink(&keep, root.join("fedcba9876543210.png"))?;
+            std::os::unix::fs::symlink(&root, &alias)?;
+            prune(&alias, later);
+            fs::remove_file(alias)?;
+        }
         assert!(old.exists());
         prune(&root, later);
-        assert!(!old.exists() && keep.exists() && link.is_symlink());
+        assert!(!old.exists() && keep.exists());
+        #[cfg(unix)]
+        assert!(root.join("fedcba9876543210.png").is_symlink());
         fs::write(&old, b"image")?;
-        fs::File::open(&old)?.set_modified(std::time::UNIX_EPOCH)?;
+        fs::File::options()
+            .write(true)
+            .open(&old)?
+            .set_modified(std::time::UNIX_EPOCH)?;
         cache_png(&old, b"image")?;
         prune(&root, now);
         assert!(old.exists(), "a recently reused image was pruned");
-        fs::remove_file(alias)?;
         fs::remove_dir_all(root)?;
         Ok(())
     }

@@ -1,0 +1,15 @@
+<!--
+SPDX-FileCopyrightText: 2026-Present cornball.ai
+SPDX-License-Identifier: AGPL-3.0-or-later
+-->
+
+# Herdr Cerebro @VERSION@
+
+This layout needs Herdr App, Herdr Core and the matching Rust helpers.
+Follow the [tester instructions][preview] to install Matrix messaging and
+Agent Chat on Apple Silicon or Windows x64. These unsigned builds omit calls.
+
+Use a trusted Herdr profile. Other mods in that profile can run the helper
+and access your Matrix sessions.
+
+[preview]: https://github.com/cornball-ai/herdr-cerebro/releases/tag/v@VERSION@

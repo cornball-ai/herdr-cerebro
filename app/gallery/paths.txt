@@ -5,6 +5,7 @@
 layouts/cerebro.json
 mods/cerebro-agent/composer.js
 mods/cerebro-agent/conversation.js
+mods/cerebro-agent/desktop.js
 mods/cerebro-agent/emoji.js
 mods/cerebro-agent/glyphs.js
 mods/cerebro-agent/history.js
@@ -21,6 +22,7 @@ mods/cerebro-direct/avatar.js
 mods/cerebro-direct/composer.js
 mods/cerebro-direct/conversation.js
 mods/cerebro-direct/create.js
+mods/cerebro-direct/desktop.js
 mods/cerebro-direct/emoji.js
 mods/cerebro-direct/glyphs.js
 mods/cerebro-direct/main.js
@@ -34,6 +36,7 @@ mods/cerebro-direct/shortcodes.js
 mods/cerebro-direct/surface.js
 mods/cerebro-direct/timeline.js
 mods/cerebro-matrix/HERDR-LICENSE
+mods/cerebro-matrix/desktop.js
 mods/cerebro-matrix/emoji.js
 mods/cerebro-matrix/glyphs.js
 mods/cerebro-matrix/main.js
@@ -55,6 +58,7 @@ mods/cerebro-views/attach.svg
 mods/cerebro-views/avatar.js
 mods/cerebro-views/call.svg
 mods/cerebro-views/camera.svg
+mods/cerebro-views/desktop.js
 mods/cerebro-views/dismiss.svg
 mods/cerebro-views/emoji-0.png
 mods/cerebro-views/emoji-1.png

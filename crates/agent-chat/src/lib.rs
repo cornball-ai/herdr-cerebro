@@ -10,7 +10,7 @@ mod agent;
 mod compose;
 #[cfg(feature = "reader")]
 mod setup;
-#[cfg(feature = "reader")]
+#[cfg(all(feature = "reader", target_os = "linux"))]
 mod speech;
 #[cfg(feature = "reader")]
 mod transfer;
@@ -25,7 +25,9 @@ pub fn read_command(
 ) -> cerebro_core::Result<Value> {
     match action {
         "--host-version" => Ok(json!(env!("CARGO_PKG_VERSION"))),
+        #[cfg(target_os = "linux")]
         "--speak" => speech::speak(args.next().as_deref()),
+        #[cfg(target_os = "linux")]
         "--silence" => speech::stop(args.next().as_deref()),
         "--install-agent" => setup::install(args.next().as_deref().unwrap_or_default()),
         "--thread" => {

@@ -75,6 +75,7 @@ impl App<'_> {
     }
 }
 
+#[cfg(unix)]
 #[test]
 fn startup_can_retry_a_missing_mod_even_on_nonzero_exit() {
     let app = App(Path::new("/bin/sh"));
@@ -84,6 +85,7 @@ fn startup_can_retry_a_missing_mod_even_on_nonzero_exit() {
     );
 }
 
+#[cfg(unix)]
 #[test]
 fn herdr_deadline_bounds_a_stalled_command() {
     let start = Instant::now();
