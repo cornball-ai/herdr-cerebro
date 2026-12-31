@@ -1340,7 +1340,7 @@ dependencies = [
 
 [[package]]
 name = "cerebro"
-version = "0.0.1-dev82"
+version = "0.0.1-dev84"
 dependencies = [
  "agent-chat",
  "cerebro-core",

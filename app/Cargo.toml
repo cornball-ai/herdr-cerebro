@@ -1,6 +1,6 @@
 [package]
 name = "cerebro"
-version = "0.0.1-dev82"
+version = "0.0.1-dev84"
 default-run = "cerebro"
 edition = "2024"
 rust-version = "1.99"
