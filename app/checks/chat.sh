@@ -12,4 +12,5 @@ trap 'rm -rf -- "$stage"' EXIT
 cp checks/chat.test.mjs shared/shortcodes.js assets/names.js mods/cerebro-agent/pending.js mods/cerebro-agent/history.js "$stage"
 cp mods/replide/lines.js mods/replide/document.js mods/cerebro-direct/pane.js "$stage"
 cp mods/cerebro-direct/timeline.js "$stage"
-node --experimental-default-type=module --test "$stage/chat.test.mjs"
+printf '%s\n' '{"type":"module"}' > "$stage/package.json"
+node --test "$stage/chat.test.mjs"

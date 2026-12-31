@@ -541,8 +541,8 @@ dataset. From the repository root, regenerate it with
 `cargo run --locked -p twayblade --example emoji_index > app/assets/names.js`.
 Desktop users need none of the generator tools.
 
-Run these checks from the repository root. The JavaScript tests use Node.js
-with `--experimental-default-type`. The profile tests use `jq`, build each
+Run these checks from the repository root. The JavaScript tests use the
+built-in Node.js test runner. The profile tests use `jq`, build each
 variant and switch between them in a temporary home directory.
 
 ```sh
