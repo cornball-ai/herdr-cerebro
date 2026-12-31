@@ -61,7 +61,12 @@ pub fn export(dir: &Path) -> Result<()> {
         bytes(&json!({"layout:cerebro": keys()?}))?,
     );
     files.insert("LICENSE".into(), include_bytes!("../../LICENSE").to_vec());
-    let guide = include_str!("../../gallery/README.md.in").replace("@VERSION@", VERSION);
+    let template = if cfg!(feature = "calls") {
+        include_str!("../../gallery/README.md.in")
+    } else {
+        include_str!("../../gallery/preview.md.in")
+    };
+    let guide = template.replace("@VERSION@", VERSION);
     files.insert("README.md".into(), guide.into_bytes());
     let recipe = include_str!("../../gallery/RECIPE.md");
     files.insert(

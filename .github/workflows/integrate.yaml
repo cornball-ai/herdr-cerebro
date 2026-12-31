@@ -54,6 +54,11 @@ jobs:
             target: x86_64-pc-windows-msvc
     steps:
       - uses: actions/checkout@v7
+        # Keep Git Bash scripts and embedded mod sources byte-identical.
+        env:
+          GIT_CONFIG_COUNT: "1"
+          GIT_CONFIG_KEY_0: core.autocrlf
+          GIT_CONFIG_VALUE_0: "false"
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false

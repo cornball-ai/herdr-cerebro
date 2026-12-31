@@ -63,6 +63,11 @@ test("the installed add-on can find both helpers and revoke its copy", t => {
   if (process.env.CEREBRO_TEST_CHAT_ONLY==="1") {
     const manifest = readFileSync(new URL("../Cargo.toml",import.meta.url),"utf8");
     assert.equal(version,manifest.match(/^version = "([^"]+)"/m)[1]);
+    const exported = join(root,"exported");
+    run(exe,"--export-herdr",exported);
+    const guide = readFileSync(join(exported,"README.md"),"utf8");
+    assert.ok(guide.includes("releases/tag/v"+version));
+    assert.ok(!guide.includes("linux-x86_64.tar.gz"));
     const host = JSON.parse(run(exe,"--host-version"));
     for (const name of ["chat-observer","chat-branch"]) {
       assert.equal(run(join(bin,name+suffix),"--version"),name+" "+host);
