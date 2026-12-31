@@ -46,7 +46,8 @@ jobs:
       - name: Build the Matrix worker and installer with native WebRTC
         run: |
           cargo build --locked -p cerebro --bin cerebro
-          cargo test --locked -p cerebro-matrix --lib -- service::polling download::tests call_video::tests
+          cargo test --locked -p cerebro-matrix --lib -- service::polling download::tests \
+            call_video::tests start_menu_can_find finder_can_start
           cargo clippy --locked -p cerebro -p cerebro-matrix -p cerebro-core -p agent-chat \
             --bins --tests --no-deps -- -D warnings
       - name: Install and remove the add-on in an isolated profile

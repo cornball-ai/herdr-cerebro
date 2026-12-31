@@ -482,7 +482,9 @@ node app/scripts/stage-addon.mjs target/debug "$dest"
 
 On Windows, use PowerShell. The default Herdr profile is
 `%USERPROFILE%\.config\herdr-app` unless you set `HERDR_APP_HOME` or
-`XDG_CONFIG_HOME`. Keep both the package and Herdr profile private
+`XDG_CONFIG_HOME`. If `herdr-app.exe` is missing from PATH, the helper
+also checks `%LOCALAPPDATA%\Programs\herdr-app`.
+Keep both the package and Herdr profile private
 to your account, SYSTEM and Administrators. The installer rejects shared
 folders, including folders that give other users read-only access.
 

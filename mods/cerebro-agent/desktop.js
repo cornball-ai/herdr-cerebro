@@ -13,3 +13,12 @@ export function helperPath(standalone=false, platform=window()?.platform, home=a
 export function imageClipboard(platform=window()?.platform) {
   return platform==="linux";
 }
+
+// appHome() preserves the caller's spelling. The helper compares the
+// actual directories again after rejecting junctions and resolving aliases.
+export function sameProfile(saved, home, platform=window()?.platform) {
+  if (typeof saved!=="string" || !saved || typeof home!=="string") return false;
+  if (platform!=="windows") return saved===home;
+  const path = value => value.replaceAll("\\","/").replace(/\/+$/, "").toLowerCase();
+  return path(saved)===path(home);
+}

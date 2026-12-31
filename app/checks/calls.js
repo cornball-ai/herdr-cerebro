@@ -4,13 +4,17 @@
 import { theme } from "herdr";
 import Direct from "./direct.js";
 import { imageSize, PictureView } from "./media.js";
-import { helperPath, imageClipboard } from "./desktop.js";
+import { helperPath, imageClipboard, sameProfile } from "./desktop.js";
 import { canReply, useGalleryHelper } from "./modes.js";
 
 function checkImageViewer(cx) {
   if (!imageClipboard("linux") || imageClipboard("macos") || imageClipboard("windows"))
     throw Error("Only offer Copy image on a desktop with clipboard support");
   const root="C:/Herdr profile";
+  if (!sameProfile(root,"c:\\Herdr profile\\","windows") ||
+      sameProfile(root,"C:/Other","windows") || sameProfile(null,root,"windows") ||
+      sameProfile("/Profile","/profile","macos") || sameProfile("/Profile","/profile","linux"))
+    throw Error("Wrong profile comparison for this desktop");
   if (helperPath(false,"windows",root)!==root+"/private-room/helper.exe" ||
       helperPath(true,"windows",root)!==root+"/mods/cerebro-agent/reader.exe" ||
       helperPath(false,"macos","/test")!=="/test/private-room/helper" ||

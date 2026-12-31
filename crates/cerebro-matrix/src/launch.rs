@@ -232,6 +232,17 @@ fn mac_bundle(home: &Path, system: &Path) -> Result<PathBuf> {
         .ok_or(APP)
 }
 
+// A Start menu shortcut can inherit the PATH from before installation.
+#[cfg(any(windows, test))]
+fn windows_install(local: &Path) -> Result<PathBuf> {
+    let file = local.join("Programs/herdr-app/herdr-app.exe");
+    if file.is_absolute() && file.is_file() {
+        Ok(file)
+    } else {
+        Err(APP)
+    }
+}
+
 // Run outside the serialized Matrix worker. Keep overlapping clicks from
 // creating two Spaces for a room that has no saved target yet.
 pub async fn select(dir: PathBuf, path: PathBuf, title: String) -> Result<Value> {
@@ -248,6 +259,8 @@ pub async fn select(dir: PathBuf, path: PathBuf, title: String) -> Result<Value>
             let host = stock_app(&path, home.home_dir());
             #[cfg(target_os = "macos")]
             let host = host.or_else(|_| mac_bundle(home.home_dir(), Path::new("/Applications")));
+            #[cfg(windows)]
+            let host = host.or_else(|_| windows_install(home.data_local_dir()));
             host?
         } else {
             read_json(&dir.join("launcher.json"))?
@@ -296,6 +309,18 @@ mod tests {
         assert_eq!(stock_app(".".as_ref(), &home)?, local);
         assert_eq!(stock_app(home.as_os_str(), &home)?, other);
         fs::remove_dir_all(home).map_err(|_| IO)
+    }
+
+    #[test]
+    fn start_menu_can_find_a_user_install_without_path() -> Result<()> {
+        let local = std::env::temp_dir().join(uuid::Uuid::new_v4().to_string());
+        assert_eq!(windows_install(Path::new(".")), Err(APP));
+        assert_eq!(windows_install(&local), Err(APP));
+        let binary = local.join("Programs/herdr-app/herdr-app.exe");
+        cerebro_core::ensure(binary.parent().ok_or(IO)?)?;
+        cerebro_core::write(&binary, b"fixture", 0o700)?;
+        assert_eq!(windows_install(&local)?, binary);
+        fs::remove_dir_all(local).map_err(|_| IO)
     }
 
     #[test]
