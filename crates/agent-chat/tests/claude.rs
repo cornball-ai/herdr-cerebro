@@ -44,12 +44,20 @@ fn claude_pid_resolves_one_journal_and_preserves_tool_boundaries() -> anyhow::Re
     fs::write(&file, &records)?;
     let run = || {
         Command::new(env!("CARGO_BIN_EXE_chat-observer"))
-            .env("HOME", root)
+            .env_remove("HOME")
+            .env_remove("USERPROFILE")
             .env("CLAUDE_CONFIG_DIR", root)
             .args(["claude", "42"])
             .output()
     };
     let output = run()?;
+    let relative = Command::new(env!("CARGO_BIN_EXE_chat-observer"))
+        .current_dir(root)
+        .env("CLAUDE_CONFIG_DIR", ".")
+        .args(["claude", "42"])
+        .output()?;
+    assert!(!relative.status.success());
+    assert!(relative.stdout.is_empty());
     assert!(
         output.status.success(),
         "{}",

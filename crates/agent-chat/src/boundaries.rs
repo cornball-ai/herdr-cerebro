@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 //! Identify one local agent journal and pin a visible message to its byte boundary.
-use anyhow::{Result, ensure};
+use anyhow::{Context, Result, ensure};
 use serde_json::Value as V;
 use std::{
     fs,
@@ -11,6 +11,23 @@ use std::{
 };
 
 pub const RECORD: u64 = 2 * 1024 * 1024;
+
+/// Prefer the agent's own configuration. On Windows the profile can exist
+/// without a HOME variable. Never fall back to the current directory.
+pub fn agent_home(provider: &str) -> Result<PathBuf> {
+    let (key, default) = match provider {
+        "codex" => ("CODEX_HOME", ".codex"),
+        "claude" => ("CLAUDE_CONFIG_DIR", ".claude"),
+        _ => anyhow::bail!("Unsupported agent"),
+    };
+    let root = std::env::var_os(key)
+        .filter(|s| !s.is_empty())
+        .map(PathBuf::from)
+        .or_else(|| std::env::home_dir().map(|p| p.join(default)))
+        .context("Missing agent home")?;
+    ensure!(root.is_absolute(), "Expected an absolute agent home");
+    Ok(root)
+}
 
 pub fn uuid(id: &str) -> bool {
     id.len() == 36

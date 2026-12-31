@@ -27,7 +27,14 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 */
-import { focused, terminals, agents, layout, terminalRows, exec, appHome } from "herdr";
+import { focused, terminals, agents, layout, terminalRows, exec, window } from "herdr";
+import { helperPath } from "./desktop.js";
+
+// Herdr Core may return a Windows executable name for a local terminal.
+export function providerName(name) {
+  return typeof name === "string" && /^(claude|claude-code|codex)\.exe$/i.test(name)
+    ? name.slice(0,-4).toLowerCase() : name;
+}
 
 export function withMode(map, key, mode) {
   const next = { ...map };
@@ -44,7 +51,7 @@ export function selected() {
   const term = terminals().find(t => t.address === address && t.state === "live");
   if (!term) return null;
   const a = agents().find(a => a.address === address && a.pane === f.pane);
-  const app = term.report?.app || term.foreground?.name || a?.app || a?.program?.key;
+  const app = providerName(term.report?.app || term.foreground?.name || a?.app || a?.program?.key);
   if (!["claude", "claude-code", "codex"].includes(app)) return null;
   const key = JSON.stringify([f.space, f.tab, f.pane, address, term.created_ms,
     term.pid, term.foreground?.pid, app]);
@@ -66,7 +73,7 @@ export function showing() {
 export function target(address) {
   const t = terminals().find(item => item.address === address);
   if (!t || t.state !== "live") return null;
-  const provider = t.report?.app || t.foreground?.name;
+  const provider = providerName(t.report?.app || t.foreground?.name);
   const base = { address, machine: address.includes("/") ? address.split("/")[0] : "",
     created: t.created_ms, pid: t.pid, foreground: t.foreground?.pid };
   if (provider === "claude" || provider === "claude-code") {
@@ -83,13 +90,13 @@ export function target(address) {
   return ids?.length === 1 ? { ...base, provider: "codex", source: ids[0] } : null;
 }
 
-let reader = "/mods/cerebro-agent/reader";
+let standalone = true;
 export function useGalleryHelper() {
-  reader = "/private-room/helper";
+  standalone = false;
 }
 
 export async function helper(args, timeout = 12000) {
-  const r = await exec(appHome() + reader, args, {timeout});
+  const r = await exec(helperPath(standalone), args, {timeout});
   if (r.code !== 0) throw Error("The agent helper stopped. Reopen this thread.");
   const result = JSON.parse(r.stdout);
   if (result.error) {
@@ -111,5 +118,5 @@ export async function thread(pin, session) {
 }
 
 export function hasDock() {
-  return !!find(layout(), "cerebro-compose");
+  return window()?.platform !== "windows" && !!find(layout(), "cerebro-compose");
 }

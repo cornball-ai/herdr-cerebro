@@ -3,7 +3,8 @@
 
 import { View, div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { run, theme, checking, nextCommand, panes, focused, props, exec, appHome, spaces,
+import { helperPath } from "./desktop.js";
+import { run, theme, checking, nextCommand, panes, focused, props, exec, spaces,
   shared, setShared, notify, openOverlay, closeOverlay } from "herdr";
 import { selected, showing, withMode, target, thread, helper, hasDock } from "./modes.js";
 
@@ -91,7 +92,7 @@ export default class Views extends View {
     this.reading = true;
     cx.spawn(async cx => {
       try {
-        const r = await exec(appHome() + "/private-room/helper",
+        const r = await exec(helperPath(),
           ["--panel","badge","sidebar","activity",""], {timeout:55000});
         if (r.code) throw Error();
         const data = JSON.parse(r.stdout);
@@ -123,7 +124,7 @@ export default class Views extends View {
     this.nextCall = Date.now() + (this.audio ? 1000 : 2500);
     cx.spawn(async cx => {
       try {
-        const r = await exec(appHome() + "/private-room/helper",
+        const r = await exec(helperPath(),
           ["--panel","call-bar","sidebar","activity",this.audio?.id || ""], {timeout:4500});
         const data = JSON.parse(r.stdout);
         if (r.code || data.error) throw Error();
@@ -161,7 +162,7 @@ export default class Views extends View {
     cx.spawn(async cx => {
       try {
         const open = op === "open";
-        const r = await exec(appHome() + "/private-room/helper",
+        const r = await exec(helperPath(),
           ["--panel",open ? "open-call" : "call-control","sidebar","activity",
             open ? id : action + ":" + id], {timeout:15000});
         const result = JSON.parse(r.stdout);

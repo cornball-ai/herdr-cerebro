@@ -4,6 +4,7 @@
 import { div, image, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { openOverlay, closeOverlay, notify } from "herdr";
+import { imageClipboard as canCopyImage } from "./desktop.js";
 
 // Read only pictures produced by the Matrix worker. No URL or file path
 // from an event becomes an image source or a clipboard argument.
@@ -77,7 +78,7 @@ export class PictureView {
     });
   }
   copy(cx) {
-    if (this.copying) return;
+    if (this.copying || !canCopyImage()) return;
     this.copying=true;
     this.status="Copying…";
     cx.notify();
@@ -95,7 +96,8 @@ export class PictureView {
     const root=v_flex().min_w(0).min_h(0).text_size(14).track_focus(this.focus)
       .on_key_down((e,cx)=>{
         if (e.key==="escape") close();
-        else if (e.key==="c" && (e.modifiers.control || e.modifiers.platform)) this.copy(cx);
+        else if (e.key==="c" && (e.modifiers.control || e.modifiers.platform) && canCopyImage())
+          this.copy(cx);
         else return;
         cx.stop_propagation();
       });
@@ -105,13 +107,15 @@ export class PictureView {
       .on_click((_,cx)=>{cx.stop_propagation();action(cx);}).child(label);
     const copy=button("copy-image","Copy image",cx=>this.copy(cx)).tooltip("Copy image (Ctrl+C)");
     if (this.menu) return root.w_full().p(5).bg(t.raised).text_color(t.foreground)
-      .child(copy).child(button("view-image","View image",()=>{close();openPicture(this.photo);}))
+      .when(canCopyImage(),el=>el.child(copy))
+      .child(button("view-image","View image",()=>{close();openPicture(this.photo);}))
       .when(!!this.status,el=>el.child(div().p(6).text_size(12).child(this.status)));
     const size=this.pic && imageSize(this.pic,this.size,zoom);
     return root.size_full().bg("#111214").text_color("#ffffff")
       .child(h_flex().w_full().flex_none().items_center().p(6).gap(6)
         .child(div().flex_1().min_w(0).pl(9).truncate().child(this.status || ""))
-        .child(copy).child(button("close-image","Close",close).tooltip("Close (Esc)")))
+        .when(canCopyImage(),el=>el.child(copy))
+        .child(button("close-image","Close",close).tooltip("Close (Esc)")))
       .child(h_flex().id("image-stage").w_full().min_h(0).flex_1().overflow_hidden()
         .items_center().justify_center().on_size_change((s,cx)=>{
           if (s.width!==this.size.width || s.height!==this.size.height) {
@@ -501,9 +505,9 @@ export class Media {
     }
     if (a.kind==="image" && s.picture) {
       return row.child(div().id("pic-"+a.id).cursor_pointer().tooltip("View image")
-        .on_mouse_down("right",(_,cx)=>{
+        .when(canCopyImage(),el=>el.on_mouse_down("right",(_,cx)=>{
           cx.stop_propagation(); this.showPicture(a.id,s.picture,true);
-        }).on_click((_,cx)=>{
+        })).on_click((_,cx)=>{
           cx.stop_propagation(); this.showPicture(a.id,s.picture,false);
         }).child(picture(s.picture,w)));
     }

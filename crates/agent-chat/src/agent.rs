@@ -179,17 +179,19 @@ fn snapshot(args: &[String], point: Option<&str>) -> Result<Value> {
         return Err(CHANGED);
     }
     let exe = std::env::current_exe().map_err(|_| MISSING)?;
-    let sibling = exe.with_file_name("chat-observer");
+    let observer = format!("chat-observer{}", std::env::consts::EXE_SUFFIX);
+    let sibling = exe.with_file_name(&observer);
     let mut cmd =
         if machine.is_empty() && cerebro_core::gallery_home().map_err(|_| MISSING)?.is_some() {
             // Stock Herdr does not prepend the package's bin directory to PATH.
-            Command::new(super::setup::tools(&exe)?.join("chat-observer"))
-        } else if machine.is_empty() && sibling.is_file() {
+            Command::new(super::setup::tools(&exe)?.join(observer))
+        } else if machine.is_empty() && (cfg!(windows) || sibling.is_file()) {
+            // Never search a project's current directory for the Windows helper.
             Command::new(sibling)
         } else if machine.is_empty() {
             Command::new("chat-observer")
         } else {
-            let mut cmd = Command::new("hc");
+            let mut cmd = cerebro_core::terminal::command()?;
             cmd.args(["exec", "--on", machine, "--timeout", "7", "--"]);
             cmd.arg("chat-observer");
             cmd

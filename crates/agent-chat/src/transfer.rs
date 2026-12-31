@@ -8,7 +8,6 @@ use std::{
     io::Write,
     os::unix::fs::{DirBuilderExt, OpenOptionsExt},
     path::PathBuf,
-    process::Command,
 };
 use uuid::Uuid;
 
@@ -42,7 +41,7 @@ pub fn transfer(address: &str, selection: &Value) -> Result<String> {
         .map_err(|_| TRANSFER)?;
     file.write_all(&data).map_err(|_| TRANSFER)?;
     drop(file);
-    let mut child = Command::new("hc")
+    let mut child = cerebro_core::terminal::command()?
         .args(["put", "--json", "--", address])
         .arg(&copy.0)
         .stdin(std::process::Stdio::null())

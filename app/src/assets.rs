@@ -39,6 +39,7 @@ static MODS: &[(&str, &[File])] = &[
     (
         "cerebro-matrix",
         &[
+            ("desktop.js", asset!("matrix", "shared/desktop.js")),
             (
                 "HERDR-LICENSE",
                 asset!("matrix", "standalone/HERDR-LICENSE"),
@@ -58,6 +59,7 @@ static MODS: &[(&str, &[File])] = &[
         &[
             ("avatar.js", asset!("matrix", "shared/avatar.js")),
             ("composer.js", asset!("matrix", "shared/composer.js")),
+            ("desktop.js", asset!("matrix", "shared/desktop.js")),
             (
                 "conversation.js",
                 asset!("matrix", "shared/conversation.js"),
@@ -90,6 +92,7 @@ static MODS: &[(&str, &[File])] = &[
     (
         "cerebro-views",
         &[
+            ("desktop.js", Some(include_bytes!("../shared/desktop.js"))),
             (
                 "EMOJI-NAMES-NOTICE",
                 Some(include_bytes!("../assets/EMOJI-NAMES-NOTICE")),
@@ -153,6 +156,7 @@ static MODS: &[(&str, &[File])] = &[
         "cerebro-agent",
         &[
             ("composer.js", asset!("agent-chat", "shared/composer.js")),
+            ("desktop.js", asset!("agent-chat", "shared/desktop.js")),
             (
                 "conversation.js",
                 asset!("agent-chat", "shared/conversation.js"),
@@ -460,6 +464,9 @@ mod tests {
         assert!(expected.insert("cerebro-direct/audio-play.svg".to_owned()));
         assert!(expected.insert("cerebro-views/camera.svg".to_owned()));
         assert!(expected.insert("cerebro-direct/audio-save.svg".to_owned()));
+        for name in ["agent", "direct", "matrix", "views"] {
+            assert!(expected.insert(format!("cerebro-{name}/desktop.js")));
+        }
         for file in [
             "document.js",
             "files.js",

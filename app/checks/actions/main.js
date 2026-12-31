@@ -10,6 +10,7 @@ import { bubbleColors, literalText } from "./conversation.js";
 import { MemberCard } from "./member.js";
 import { callPictures, fileLabel, Media, trackHeights, trackSeek, videoWidth } from "./media.js";
 import { pendingInputs } from "./pending.js";
+import { providerName } from "./modes.js";
 import { theme } from "herdr";
 import { View, div } from "gpui-kit";
 import { replyPreview, replyHeading, mentionRanges, reactionTooltip, chatBlocks, matrixLink, windowStart, roomDate, roomMatches, messageActions, Conversation, transcriptRows, messageBlocks, isRich, markdownSource } from "./conversation.js";
@@ -345,6 +346,9 @@ export default class ActionCheck extends View {
     this.created.createdName="Countdown";
   }
   init() {
+    if (providerName("Claude.EXE") !== "claude" || providerName("codex.exe") !== "codex" ||
+        providerName("other.exe") !== "other.exe" || providerName("codex") !== "codex" ||
+        providerName("fake-codex.exe") !== "fake-codex.exe") throw Error("Windows agent names");
     verify({asset:{kind:"image"}}, {copyImage:true}, ["More"], ["Copy image","Copy text"]);
     verify({bot:true,asset:{kind:"image"}}, {copyImage:true}, ["Copy image","More"], ["Copy text"]);
     verify({locked:true,asset:{kind:"image"}}, {copyImage:true}, [], []);

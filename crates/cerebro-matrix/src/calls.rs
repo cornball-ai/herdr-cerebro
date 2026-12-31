@@ -5,7 +5,7 @@
 //! lease. The worker owns the SDK session, capture, encryption and signalling.
 pub(crate) mod captions;
 mod speaker;
-use crate::{Result, call_video::Preview, dictate};
+use crate::{Result, call_video::Preview};
 use matrix_sdk::{Client, Room, RoomState};
 use serde_json::{Value, json};
 use std::collections::{HashMap, HashSet};
@@ -330,7 +330,7 @@ impl Calls {
         if current["phase"] != if op == "answer" { "incoming" } else { op } {
             return Err(STALE);
         }
-        let microphone = dictate::microphone()?;
+        let microphone = cerebro_core::microphone::acquire()?;
         let (state, status) = watch::channel(json!({"phase":"starting","muted":true}));
         let (send, control) = mpsc::channel(4);
         let (pulse, alive) = watch::channel(Instant::now());

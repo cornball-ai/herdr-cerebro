@@ -53,14 +53,45 @@ pub fn share(build: &str, arg: Option<&str>, verify: fn(&str) -> Result<()>) -> 
     )
 }
 impl Target {
-    pub fn lookup(&self, owner: &str, id: &str) -> Result<Option<String>> {
-        let mut cmd = Command::new("/usr/bin/timeout");
-        cmd.args(["--kill-after=1", "10"]);
-        if !self.machine.is_empty() {
-            cmd.args(["hc", "exec", "--on", &self.machine, "--timeout", "8", "--"]);
+    fn shell(&self, start: bool) -> Result<Command> {
+        let remote = !self.machine.is_empty();
+        let mut cmd = if cfg!(target_os = "linux") {
+            // Keep the Linux process-group timeout for installed host scripts.
+            let mut cmd = Command::new("/usr/bin/timeout");
+            cmd.args(if start {
+                ["--kill-after=2", "28"]
+            } else {
+                ["--kill-after=1", "10"]
+            });
+            cmd.arg(if remote { "hc" } else { "/bin/sh" });
+            cmd
+        } else if remote {
+            cerebro_core::terminal::command().map_err(|_| FAILED)?
+        } else if cfg!(unix) {
+            Command::new("/bin/sh")
+        } else {
+            return Err(FAILED);
+        };
+        if remote {
+            cmd.args([
+                "exec",
+                "--on",
+                &self.machine,
+                "--timeout",
+                if start { "26" } else { "8" },
+            ]);
+            if start {
+                cmd.arg("--stdin");
+            }
+            cmd.args(["--", "/bin/sh"]);
         }
-        cmd.args(["/bin/sh", "-c", LOOKUP, "lookup", id]);
-        let raw = pipe(cmd, b"")?;
+        Ok(cmd)
+    }
+
+    pub fn lookup(&self, owner: &str, id: &str) -> Result<Option<String>> {
+        let mut cmd = self.shell(false)?;
+        cmd.args(["-c", LOOKUP, "lookup", id]);
+        let raw = pipe(cmd, b"", 12)?;
         let reply: Value = serde_json::from_slice(&raw).map_err(|_| FAILED)?;
         if matches!(
             reply["status"].as_str(),
@@ -72,34 +103,18 @@ impl Target {
     }
 
     pub fn start(&self, owner: &str, id: &str) -> Result<Option<String>> {
-        let mut cmd = Command::new("/usr/bin/timeout");
-        cmd.args(["--kill-after=2", "28"]);
-        if !self.machine.is_empty() {
-            cmd.args([
-                "hc",
-                "exec",
-                "--on",
-                &self.machine,
-                "--timeout",
-                "26",
-                "--stdin",
-                "--",
-            ]);
-        }
-        cmd.args([
-            "/bin/sh",
-            "-c",
-            r#"exec "$HOME/.local/bin/cerebelo-mirror-session""#,
-        ]);
+        let mut cmd = self.shell(true)?;
+        cmd.args(["-c", r#"exec "$HOME/.local/bin/cerebelo-mirror-session""#]);
         let data = json!({"owner":owner,"provider":self.provider,"id":id,"native_id":self.session});
-        let raw = pipe(cmd, data.to_string().as_bytes())?;
+        let raw = pipe(cmd, data.to_string().as_bytes(), 32)?;
         let reply: Value = serde_json::from_slice(&raw).map_err(|_| FAILED)?;
         result(&reply, owner, id)
     }
 }
 
-fn pipe(cmd: Command, data: &[u8]) -> Result<Vec<u8>> {
-    cerebro_core::process::pipe(cmd, data).map_err(|_| FAILED)
+fn pipe(cmd: Command, data: &[u8], seconds: u64) -> Result<Vec<u8>> {
+    cerebro_core::process::pipe_for(cmd, data, std::time::Duration::from_secs(seconds))
+        .map_err(|_| FAILED)
 }
 
 fn hash(text: &str) -> Result<String> {
@@ -144,6 +159,26 @@ pub fn matches(create: &Value, owner: &str, id: &str) -> Result<bool> {
 mod tests {
     use super::*;
 
+    #[cfg(unix)]
+    #[test]
+    fn only_remote_starts_forward_input_to_the_agent_host() -> Result<()> {
+        let mut target = Target {
+            machine: "host".into(),
+            provider: "codex".into(),
+            session: "fixture".into(),
+        };
+        for start in [false, true] {
+            let cmd = target.shell(start)?;
+            let args: Vec<_> = cmd.get_args().collect();
+            assert_eq!(args.iter().any(|arg| *arg == "--stdin"), start);
+            assert_eq!(args.last().and_then(|a| a.to_str()), Some("/bin/sh"));
+        }
+        target.machine.clear();
+        assert!(!target.shell(true)?.get_args().any(|arg| arg == "--stdin"));
+        Ok(())
+    }
+
+    #[cfg(unix)]
     #[test]
     fn lookup_uses_the_hosts_installed_helper() -> std::io::Result<()> {
         use std::fs;

@@ -3,7 +3,7 @@
 
 //! Read one live journal and emit only ACP session/update notifications.
 //! No prompt, agent startup, terminal input or Matrix credentials here.
-use agent_chat::boundaries::{RECORD, claude_path, codex_path, point, uuid};
+use agent_chat::boundaries::{RECORD, agent_home, claude_path, codex_path, point, uuid};
 use agent_chat::journal::updates;
 use anyhow::{Context, Result, bail, ensure};
 use notify::{RecursiveMode, Watcher};
@@ -11,7 +11,7 @@ use serde_json::{Value as V, json};
 use std::{
     env, fs,
     io::{self, BufRead, BufReader, Read, Seek, SeekFrom, Write},
-    path::{Path, PathBuf},
+    path::Path,
     sync::mpsc,
 };
 
@@ -103,6 +103,16 @@ impl Tail {
     }
 }
 
+#[cfg(any(windows, test))]
+fn replaced(event: &notify::Event, file: &Path) -> bool {
+    use notify::{EventKind, event::ModifyKind};
+    event.need_rescan()
+        || (matches!(
+            event.kind,
+            EventKind::Remove(_) | EventKind::Create(_) | EventKind::Modify(ModifyKind::Name(_))
+        ) && event.paths.iter().any(|p| p == file))
+}
+
 fn main() -> Result<()> {
     if env::args().nth(1).as_deref() == Some("--version") {
         println!("chat-observer {}", env!("CARGO_PKG_VERSION"));
@@ -117,20 +127,14 @@ fn main() -> Result<()> {
         _ => bail!("unknown observer mode"),
     };
     ensure!(args.next().is_none());
-    let home = PathBuf::from(env::var_os("HOME").context("missing home")?);
+    let root = agent_home(&provider)?;
     let mut marker = None;
     let (id, file) = match provider.as_str() {
         "codex" => {
-            let root = env::var_os("CODEX_HOME")
-                .map(PathBuf::from)
-                .unwrap_or(home.join(".codex"));
             let file = codex_path(&root, &target)?;
             (target, file)
         }
         "claude" => {
-            let root = env::var_os("CLAUDE_CONFIG_DIR")
-                .map(PathBuf::from)
-                .unwrap_or(home.join(".claude"));
             let pid = target.parse::<u32>()?;
             let path = root.join("sessions").join(format!("{pid}.json"));
             let id = registry(&path, pid)?;
@@ -152,7 +156,17 @@ fn main() -> Result<()> {
     // Install watches before reading. Coalesced events need only one catch-up.
     let (tx, rx) = mpsc::sync_channel(1);
     let events = tx.clone();
+    #[cfg(windows)]
+    let invalid = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    #[cfg(windows)]
+    let (changed, watched) = (invalid.clone(), file.clone());
     let mut watcher = notify::recommended_watcher(move |event: notify::Result<notify::Event>| {
+        #[cfg(windows)]
+        if event.as_ref().map_or(true, |ev| replaced(ev, &watched)) {
+            changed.store(true, std::sync::atomic::Ordering::Release);
+            let _ = events.try_send(());
+            return;
+        }
         if event.is_err() || event.is_ok_and(|ev| !ev.kind.is_access()) {
             let _ = events.try_send(());
         }
@@ -179,14 +193,22 @@ fn main() -> Result<()> {
         if let Some((path, pid)) = &marker {
             ensure!(registry(path, *pid)? == id, "Claude session changed");
         }
+        let current = fs::symlink_metadata(&file)?;
+        let original = tail.input.get_ref().metadata()?;
+        ensure!(current.is_file());
         #[cfg(unix)]
         {
             use std::os::unix::fs::MetadataExt;
-            let current = fs::symlink_metadata(&file)?;
-            let original = tail.input.get_ref().metadata()?;
+            ensure!((current.dev(), current.ino()) == (original.dev(), original.ino()));
+        }
+        #[cfg(windows)]
+        {
+            // Creation time is a secondary check. Replacements can inherit
+            // the timestamp, so stop on rename and removal events as well.
+            ensure!(current.created()? == original.created()?);
             ensure!(
-                current.is_file()
-                    && (current.dev(), current.ino()) == (original.dev(), original.ino())
+                !invalid.load(std::sync::atomic::Ordering::Acquire),
+                "Journal replaced"
             );
         }
         tail.drain(&provider, &id, &mut output)?;
@@ -209,6 +231,23 @@ fn main() -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn stop_on_journal_replacement_but_keep_append_notifications() {
+        use notify::{
+            Event, EventKind,
+            event::{DataChange, ModifyKind, RemoveKind, RenameMode},
+        };
+        let path = Path::new("session.jsonl");
+        let event = |kind| Event::new(kind).add_path(path.to_owned());
+        let moved = event(EventKind::Modify(ModifyKind::Name(RenameMode::Both)));
+        assert!(replaced(&moved, path));
+        assert!(replaced(&event(EventKind::Remove(RemoveKind::File)), path));
+        assert!(!replaced(&moved, Path::new("another.jsonl")));
+        assert!(!replaced(
+            &event(EventKind::Modify(ModifyKind::Data(DataChange::Size))),
+            path
+        ));
+    }
 
     #[test]
     fn queued_prompts_are_visible_but_summaries_and_notifications_are_not() {
@@ -319,8 +358,6 @@ mod tests {
         let path = dir.join("fixture");
         let mut writer = fs::File::create_new(&path)?;
         let mut tail = Tail::new(fs::File::open(&path)?)?;
-        fs::remove_file(&path)?;
-        fs::remove_dir(&dir)?;
         let row = json!({"type":"assistant","sessionId":"one",
             "message":{"role":"assistant","content":"read once"}})
         .to_string();
@@ -336,6 +373,10 @@ mod tests {
         assert_eq!(event["method"], "session/update");
         writer.set_len(0)?;
         assert!(tail.drain("claude", "one", &mut output).is_err());
+        drop(tail);
+        drop(writer);
+        fs::remove_file(&path)?;
+        fs::remove_dir(&dir)?;
         Ok(())
     }
 }

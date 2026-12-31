@@ -422,6 +422,66 @@ hc exec --on my-host -- sh -c 'command -v chat-observer && command -v chat-branc
 If you only need Agent Chat, see the
 [standalone kit instructions](app/RECIPE.md#package-agent-chat-alone).
 
+## Test Agent Chat on macOS and Windows
+
+These developer checks cover the standalone Agent Chat mods and helpers.
+The public download still requires Linux x86-64.
+
+From the source checkout, use Rust 1.99 or newer and Node.js 18 or newer.
+Run these commands in a terminal or PowerShell. They use the default Cargo
+output directory.
+
+```sh
+cargo build --locked -p agent-chat --features reader --bins
+cargo build --locked --no-default-features --features agent-chat --bin cerebro-agent-reader
+node app/checks/agent-port.mjs
+```
+
+The test reads synthetic Claude and Codex conversations. It needs no
+Matrix account, agent login or running Herdr Core. To inspect the mods
+with your installed Herdr App, stage a fresh profile outside this checkout.
+Choose a directory that doesn't exist yet.
+
+```sh
+node app/scripts/stage-agent.mjs target/debug ../chat-test
+herdr-app check ../chat-test/mods/cerebro-agent
+herdr-app check ../chat-test/mods/cerebro-views
+```
+
+The staging script never edits your current profile. Use Terminal to
+reply on Windows. Dictation, speech playback, image paste and automatic
+setup of remote Linux tools still require a Linux desktop.
+
+## Check the macOS Matrix add-on
+
+On a Mac with Xcode command line tools, check the Rust code for the combined
+add-on and its tests. The command skips the native WebRTC build. It produces
+no executable.
+
+```sh
+DOCS_RS=1 cargo check --locked -p cerebro -p cerebro-matrix --bins --tests
+```
+
+For a local test build, keep `DOCS_RS` unset. Cargo downloads the LiveKit
+WebRTC SDK unless you set `LK_CUSTOM_WEBRTC` to a matching local SDK.
+Use these binaries only for development. The Linux release has its own
+codec and redistribution checks. The following check installs into a temporary
+Herdr profile, checks both tools, then uninstalls. It never opens an account.
+
+```sh
+cargo build --locked -p agent-chat --features reader --bins
+cargo build --locked -p cerebro --bin cerebro
+node app/checks/addon-port.mjs
+```
+
+The Mac layout uses `cerebro`, `bin/chat-observer` and `bin/chat-branch`.
+Use `--install-herdr` with an existing Herdr profile. The helper looks for
+`herdr-app` on PATH and in `~/.local/bin`, then checks for Herdr.app in
+`~/Applications` and `/Applications`. Save audio and video attachments to
+Downloads for playback. Images open in the viewer. Use + to attach a file.
+Native sign-in, calls and Keychain access still need testing. The Windows
+Matrix worker and installer are still in development.
+
 ## How it works
 
 - The [desktop launcher](app/src) installs the selected mods and routes

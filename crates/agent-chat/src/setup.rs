@@ -36,12 +36,15 @@ fn remote(machine: &str, seconds: &str) -> Result<Command> {
     if !valid(machine) {
         return Err(HOST);
     }
-    let mut cmd = Command::new("hc");
+    let mut cmd = cerebro_core::terminal::command()?;
     cmd.args(["exec", "--on", machine, "--timeout", seconds]);
     Ok(cmd)
 }
 
 pub(super) fn missing(machine: &str) -> bool {
+    if !cfg!(all(target_os = "linux", target_arch = "x86_64")) {
+        return false;
+    }
     let Ok(mut cmd) = remote(machine, "3") else {
         return false;
     };
@@ -58,12 +61,12 @@ pub(super) fn missing(machine: &str) -> bool {
 // copies itself into the profile and records the active bundle's launcher.
 pub(super) fn tools(exe: &Path) -> Result<PathBuf> {
     let dir = exe.parent().ok_or(PACKAGE)?;
-    if exe.ends_with("reader") {
+    if exe.ends_with("reader") || exe.ends_with("reader.exe") {
         return Ok(dir.to_owned());
     }
-    if exe.ends_with("helper") {
+    if exe.ends_with("helper") || exe.ends_with("helper.exe") {
         let launcher: PathBuf = read_json(&dir.join("launcher.json")).map_err(|_| PACKAGE)?;
-        if !launcher.is_absolute() || !launcher.ends_with("open") {
+        if !launcher.is_absolute() || !launcher.ends_with(cerebro_core::package_entry()) {
             return Err(PACKAGE);
         }
         return Ok(launcher.with_file_name("bin"));
@@ -85,6 +88,9 @@ fn binary(dir: &Path, tool: &str) -> Result<Vec<u8>> {
 }
 
 pub(super) fn install(machine: &str) -> Result<Value> {
+    if !cfg!(all(target_os = "linux", target_arch = "x86_64")) {
+        return Err("Install the two Agent Chat tools on the agent host.");
+    }
     let mut cmd = remote(machine, "25")?;
     let dir = tools(&std::env::current_exe().map_err(|_| PACKAGE)?)?;
     let mut data = binary(&dir, "chat-observer")?;

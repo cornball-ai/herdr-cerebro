@@ -4,12 +4,12 @@
 //! Re-exec so the launcher, Herdr, Core, mods and reader inherit the same test home.
 use crate::{IO, Result, ensure};
 use std::os::unix::{fs::MetadataExt, process::CommandExt};
-use std::{env, fs, path::PathBuf, process::Command};
+use std::{env, path::PathBuf, process::Command};
 
 fn private(path: PathBuf) -> Result<PathBuf> {
     ensure(&path)?;
     let meta = path.symlink_metadata().map_err(|_| IO)?;
-    let owner = fs::metadata("/proc/self").map_err(|_| IO)?.uid();
+    let owner = cerebro_core::gallery::user_id()?;
     if !meta.is_dir() || meta.uid() != owner || meta.mode() & 0o077 != 0 {
         return Err("The Cerebro development folder must be private and owned by this user.");
     }

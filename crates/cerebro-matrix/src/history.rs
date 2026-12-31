@@ -1951,7 +1951,9 @@ impl Live {
                 | "seek-forward"
                 | "open-document"
                 | "save-audio"
-        ) || crate::player::seek_fraction(action).is_some();
+        );
+        #[cfg(target_os = "linux")]
+        let media = media || crate::player::seek_fraction(action).is_some();
         match action {
             "room-create" | "room-search" if primary && link.is_none() => {
                 return self.room_form(action, &req["body"]).await;

@@ -1358,8 +1358,10 @@ dependencies = [
  "image",
  "serde",
  "serde_json",
+ "sha2 0.10.9",
  "tokio",
  "uuid",
+ "winapi-util",
  "x11-clipboard",
 ]
 
@@ -1384,6 +1386,7 @@ dependencies = [
  "tokio",
  "twayblade-core",
  "twayblade-media",
+ "uds_windows",
  "uuid",
  "zeroize",
 ]

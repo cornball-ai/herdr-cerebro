@@ -5,21 +5,22 @@
 use crate::{IO, Result};
 use std::{
     io::{ErrorKind, Read, Write},
-    net::Shutdown,
-    os::{fd::OwnedFd, unix::net::UnixStream},
     process::{Command, Stdio},
     thread,
     time::{Duration, Instant},
 };
 
+#[cfg(any(windows, test))]
+mod pipes;
+#[cfg(windows)]
+pub(crate) use pipes::output;
+
 pub fn pipe(cmd: Command, data: &[u8]) -> Result<Vec<u8>> {
-    run(
-        cmd,
-        data,
-        8192,
-        Instant::now() + Duration::from_secs(35),
-        || Ok(()),
-    )
+    pipe_for(cmd, data, Duration::from_secs(35))
+}
+
+pub fn pipe_for(cmd: Command, data: &[u8], timeout: Duration) -> Result<Vec<u8>> {
+    run(cmd, data, 8192, Instant::now() + timeout, || Ok(()))
 }
 
 /// Capture a helper's stdout with closed input and discarded stderr.
@@ -41,6 +42,7 @@ pub(crate) fn run(
 
 // Nonblocking IO lets the deadline also cover a command that never reads
 // stdin, fills stdout first, or leaves a descriptor open in a descendant.
+#[cfg(unix)]
 pub(crate) fn output(
     mut cmd: Command,
     mut input: &[u8],
@@ -48,6 +50,10 @@ pub(crate) fn output(
     deadline: Instant,
     mut check: impl FnMut() -> Result<()>,
 ) -> Result<(bool, Vec<u8>)> {
+    use std::{
+        net::Shutdown,
+        os::{fd::OwnedFd, unix::net::UnixStream},
+    };
     check()?;
     if Instant::now() >= deadline {
         return Err(IO);
@@ -128,18 +134,20 @@ pub(crate) fn output(
 }
 
 pub fn sha256(data: &[u8]) -> Result<String> {
-    let bytes = pipe(Command::new("/usr/bin/sha256sum"), data)?;
-    let digest = std::str::from_utf8(&bytes)
-        .map_err(|_| IO)?
-        .get(..64)
-        .ok_or(IO)?;
-    if !digest.bytes().all(|b| b.is_ascii_hexdigit()) {
-        return Err(IO);
-    }
-    Ok(digest.into())
+    use sha2::{Digest, Sha256};
+    Ok(format!("{:x}", Sha256::digest(data)))
 }
 
-#[cfg(test)]
+#[test]
+fn installer_hash_is_portable() -> Result<()> {
+    assert_eq!(
+        sha256(b"abc")?,
+        "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+    );
+    Ok(())
+}
+
+#[cfg(all(test, unix))]
 mod tests {
     use super::*;
     #[test]

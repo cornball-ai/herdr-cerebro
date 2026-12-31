@@ -4,6 +4,7 @@
 // Only generated Gallery copies use this entry point. The managed launcher
 // and the standalone Agent Chat mod still load the original view directly.
 import Surface from "./surface.js";
+import { helperPath } from "./desktop.js";
 import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { appHome, checking, exec, props, readTextFile, run, theme } from "herdr";
@@ -16,7 +17,7 @@ async function installed(version) {
     if (!text) return false;
     const receipt = JSON.parse(text);
     if (receipt.version !== version || receipt.home !== home) return false;
-    const result = await exec(base + "helper", ["--gallery-check", version, home],
+    const result = await exec(helperPath(), ["--gallery-check", version, home],
       { timeout: 4000 });
     if (result.stdout.trim() === "package-missing") return "moved";
     return result.code === 0 && result.stdout.trim() === version;

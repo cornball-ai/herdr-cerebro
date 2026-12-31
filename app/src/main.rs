@@ -4,16 +4,29 @@
 #[cfg(not(any(feature = "matrix", feature = "agent-chat", feature = "replide")))]
 compile_error!("Enable matrix, agent-chat or replide.");
 
+#[cfg(unix)]
 mod assets;
+#[cfg(unix)]
 mod development;
-#[cfg(all(feature = "matrix", feature = "agent-chat", not(feature = "replide")))]
+#[cfg(all(
+    unix,
+    feature = "matrix",
+    feature = "agent-chat",
+    not(feature = "replide")
+))]
 mod gallery;
+#[cfg(unix)]
 mod launch;
+#[cfg(unix)]
 mod layout;
+#[cfg(unix)]
 mod onboarding;
+#[cfg(unix)]
 mod shortcuts;
 
-use cerebro_core::{IO, Result, app_home, ensure, read_json, save, write};
+use cerebro_core::Result;
+#[cfg(unix)]
+use cerebro_core::{IO, app_home, ensure, read_json, save, write};
 use serde_json::{Value, json};
 use std::io::IsTerminal;
 
@@ -59,7 +72,35 @@ fn command(action: &str, args: impl Iterator<Item = String>) -> Result<Value> {
 fn main() {
     let mut args = std::env::args().skip(1);
     match args.next().as_deref() {
-        #[cfg(all(feature = "matrix", feature = "agent-chat", not(feature = "replide")))]
+        None | Some("--install" | "--core" | "--separate" | "--dev")
+            if cfg!(all(
+                target_os = "macos",
+                feature = "matrix",
+                feature = "agent-chat",
+                not(feature = "replide")
+            )) =>
+        {
+            eprintln!("On macOS, install Herdr first, then run ./cerebro --install-herdr.");
+            std::process::exit(2);
+        }
+        // Do not touch a Windows profile before native permissions can be checked.
+        #[cfg(windows)]
+        None
+        | Some(
+            "--install" | "--core" | "--separate" | "--dev" | "--install-herdr"
+            | "--uninstall-herdr" | "--export-herdr" | "--gallery-check",
+        ) => {
+            eprintln!("The Windows Herdr installer is not available yet.");
+            std::process::exit(2);
+        }
+        #[cfg(all(windows, feature = "matrix"))]
+        Some("--room-placeholder") => std::thread::sleep(std::time::Duration::from_secs(20)),
+        #[cfg(all(
+            unix,
+            feature = "matrix",
+            feature = "agent-chat",
+            not(feature = "replide")
+        ))]
         Some(
             action @ ("--install-herdr" | "--uninstall-herdr" | "--export-herdr"
             | "--gallery-check"),
@@ -69,6 +110,7 @@ fn main() {
                 std::process::exit(1);
             }
         }
+        #[cfg(unix)]
         Some("--dev") => {
             if let Err(error) = development::start(args) {
                 launch::report(error);
@@ -84,6 +126,7 @@ fn main() {
                 "nvenc": NVENC
             })
         ),
+        #[cfg(unix)]
         op @ (None | Some("--install" | "--core" | "--separate")) => {
             let install = op == Some("--install");
             let request = onboarding::Request::parse(op, args);

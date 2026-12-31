@@ -7,7 +7,6 @@ use crate::{IO, Result, app_home, auth, read_json, save};
 use serde_json::{Value, json};
 use std::{
     path::PathBuf,
-    process::{Command, Stdio},
     time::{Duration, Instant},
 };
 use tokio::{sync::watch, task::JoinHandle};
@@ -42,22 +41,11 @@ fn signin_error(err: AuthError) -> &'static str {
 }
 
 fn open(url: &str) -> Result<()> {
-    if !matrix_sdk::reqwest::Url::parse(url)
-        .is_ok_and(|u| u.scheme() == "https" && u.username().is_empty() && u.password().is_none())
-    {
+    let url = matrix_sdk::reqwest::Url::parse(url).map_err(|_| LOGIN)?;
+    if url.scheme() != "https" || !url.username().is_empty() || url.password().is_some() {
         return Err(LOGIN);
     }
-    let mut child = Command::new("xdg-open")
-        .arg(url)
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .spawn()
-        .map_err(|_| "Could not open your browser.")?;
-    std::thread::spawn(move || {
-        let _ = child.wait();
-    });
-    Ok(())
+    crate::desktop_open(url.as_str().as_ref()).map_err(|_| "Could not open your browser.")
 }
 
 async fn login(

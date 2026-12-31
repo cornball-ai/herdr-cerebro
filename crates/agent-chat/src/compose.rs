@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 //! Use Core's send primitive. Never simulate keyboard input or use the clipboard.
-use crate::{agent, transfer};
-use cerebro_core::{Result, draft};
+use crate::agent;
+use cerebro_core::Result;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use uuid::Uuid;
@@ -69,7 +69,7 @@ impl Pin {
         let mut cmd = if self.machine.is_empty() {
             Command::new("/bin/sh")
         } else {
-            let mut cmd = Command::new("hc");
+            let mut cmd = cerebro_core::terminal::command()?;
             cmd.args([
                 "exec",
                 "--on",
@@ -96,18 +96,34 @@ impl Pin {
         Ok(())
     }
     fn verify(&self, t: &Value) -> Result<Option<&'static str>> {
+        self.verify_on(t, cfg!(windows) && self.machine.is_empty())
+    }
+
+    fn verify_on(&self, t: &Value, windows: bool) -> Result<Option<&'static str>> {
         let (machine, id) = self.address.split_once('/').unwrap_or(("", &self.address));
         let fg = &t["foreground"];
         let app = fg["name"].as_str().unwrap_or_default();
-        let matches = |name: &str| {
+        let provider = |name: &str| {
             name == self.provider || (self.provider == "claude" && name == "claude-code")
         };
+        let matches = |name: &str| {
+            provider(name)
+                || windows
+                    && name.rsplit_once('.').is_some_and(|(base, ext)| {
+                        ext.eq_ignore_ascii_case("exe") && provider(&base.to_ascii_lowercase())
+                    })
+        };
+        let executable = windows.then(|| app.to_ascii_lowercase());
+        let runtime = executable
+            .as_deref()
+            .and_then(|s| s.strip_suffix(".exe"))
+            .unwrap_or(app);
         let agent = matches(app)
-            || (matches!(app, "node" | "nodejs" | "bun")
+            || (matches!(runtime, "node" | "nodejs" | "bun")
                 && fg["argv"].as_array().is_some_and(|args| {
                     args.iter().take(3).filter_map(Value::as_str).any(|arg| {
-                        arg.split('/')
-                            .any(|s| matches(s) || s == format!("{}.js", self.provider))
+                        arg.split(|c| c == '/' || (windows && c == '\\'))
+                            .any(|s| provider(s) || s == format!("{}.js", self.provider))
                     })
                 }));
         if self.machine != machine
@@ -132,6 +148,11 @@ impl Pin {
             && t["status"]["app"] == "codex"
             && self.source == self.session
         {
+            // The /proc fallback only describes Linux hosts. Other local
+            // Cores must supply an actual foreground record for a send.
+            if self.machine.is_empty() && !cfg!(target_os = "linux") {
+                return Err(CORE);
+            }
             self.check_foreground()?;
         } else if !agent || self.foreground.is_none_or(|pid| fg["pid"] != pid) {
             return Err(CHANGED);
@@ -257,12 +278,16 @@ pub fn control(action: &str, arg: Option<&str>) -> Result<Value> {
         _ => Err(CHANGED),
     }
 }
+#[cfg(any(unix, test))]
 fn valid(text: &str) -> bool {
     !text.trim().is_empty()
         && text.len() <= 16384
         && !text.chars().any(|c| c.is_control() && c != '\n')
 }
+#[cfg(unix)]
 pub fn send(id: Result<&str>) -> Result<Value> {
+    use crate::transfer;
+    use cerebro_core::draft;
     let mut data = draft::take_body(id?)?;
     let pin: Pin = serde_json::from_value(data["pin"].take()).map_err(|_| CHANGED)?;
     let mut text = data["text"].as_str().ok_or(CHANGED)?.to_owned();
@@ -359,6 +384,41 @@ mod tests {
         pin.machine.clear();
         t["address"] = json!("t2");
         assert!(pin.branch(&t).is_err());
+        Ok(())
+    }
+    #[test]
+    fn windows_foreground_requires_the_same_agent_and_process() -> Result<()> {
+        let pin = Pin {
+            address: "t2".into(),
+            machine: String::new(),
+            source: "5".into(),
+            provider: "claude".into(),
+            session: String::new(),
+            pid: 2,
+            foreground: Some(5),
+            point: None,
+            created: 42,
+        };
+        let mut t = json!({"address":"t2","state":"live","pid":2,"created_ms":42,
+            "foreground":{"pid":5,"name":"Claude.EXE"},"status":{"app":"claude","state":"idle"}});
+        assert_eq!(pin.verify_on(&t, false), Err(CHANGED));
+        assert_eq!(pin.verify_on(&t, true)?, Some("idle"));
+        t["foreground"] = json!({"pid":5,"name":"node.exe",
+            "argv":["node.exe",r"C:\Program Files\node_modules\claude-code\cli.js"]});
+        assert_eq!(pin.verify_on(&t, false), Err(CHANGED));
+        assert_eq!(pin.verify_on(&t, true)?, Some("idle"));
+        t["foreground"]["pid"] = json!(6);
+        assert_eq!(pin.verify_on(&t, true), Err(CHANGED));
+        for name in [
+            "powershell.exe",
+            "cmd.exe",
+            "claude.cmd",
+            "other-claude.exe",
+            "codex.exe",
+        ] {
+            t["foreground"] = json!({"pid":5,"name":name});
+            assert_eq!(pin.verify_on(&t, true), Err(CHANGED));
+        }
         Ok(())
     }
     #[test]

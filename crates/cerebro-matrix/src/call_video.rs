@@ -8,7 +8,6 @@ use serde_json::{Value, json};
 use std::{
     collections::VecDeque,
     fs,
-    os::unix::fs::{OpenOptionsExt, symlink},
     path::{Path, PathBuf},
     sync::Arc,
     time::Duration,
@@ -180,14 +179,20 @@ impl Drop for Picture {
 
 impl Picture {
     fn create(runtime: &Path, profile: &Path, frame: &VideoFrame, size: u32) -> Result<Self> {
+        #[cfg(unix)]
+        use std::os::unix::fs::{OpenOptionsExt, symlink};
+        #[cfg(windows)]
+        use std::os::windows::fs::symlink_file as symlink;
         let image = thumbnail(frame, size)?;
         let name = format!("call-{}.jpg", Uuid::new_v4());
         let path = runtime.join(&name);
         let link = profile.join(&name);
-        let mut file = fs::File::options()
+        let mut options = fs::File::options();
+        #[cfg(unix)]
+        options.mode(0o600);
+        let mut file = options
             .create_new(true)
             .write(true)
-            .mode(0o600)
             .open(&path)
             .map_err(|_| IO)?;
         // Only a disposable link goes into the profile. Don't link until the
@@ -265,7 +270,8 @@ fn thumbnail(frame: &VideoFrame, size: u32) -> Result<image::RgbImage> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::os::unix::fs::PermissionsExt;
+    #[cfg(unix)]
+    use std::os::unix::fs::{PermissionsExt, symlink};
 
     fn frame(rotation: u16) -> Result<VideoFrame> {
         VideoFrame::new(2, 1, rotation, 0, vec![1, 2, 3, 255, 4, 5, 6, 255]).map_err(|_| IO)
@@ -345,6 +351,7 @@ mod tests {
         Ok(())
     }
 
+    #[cfg(unix)]
     #[tokio::test]
     async fn preview_lifetime() -> Result<()> {
         // Set the desktop directories only in an isolated child test process.
@@ -373,6 +380,7 @@ mod tests {
         fs::remove_dir_all(home).map_err(|_| IO)
     }
 
+    #[cfg(unix)]
     async fn check_feeds(home: &Path) -> Result<()> {
         let profile = app_home()?.join("private-room");
         let runtime = worker_dir()?;
@@ -410,6 +418,7 @@ mod tests {
         fs::write(home.join("success"), []).map_err(|_| IO)
     }
 
+    #[cfg(unix)]
     #[test]
     fn only_links_enter_profile_and_crash_cleanup_preserves_unrelated_files() -> Result<()> {
         let runtime = std::env::temp_dir().join(Uuid::new_v4().to_string());

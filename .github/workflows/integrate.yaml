@@ -13,6 +13,46 @@ permissions:
   contents: read
 
 jobs:
+  desktop:
+    name: Native helpers on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+    timeout-minutes: 70
+    env:
+      CARGO_INCREMENTAL: "0"
+      CARGO_PROFILE_DEV_DEBUG: "0"
+      CARGO_PROFILE_TEST_DEBUG: "0"
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - name: Exercise Agent Chat with synthetic journals
+        run: |
+          cargo test --locked -p cerebro-core --features terminal
+          cargo test --locked -p agent-chat --features reader
+          cargo build --locked -p agent-chat --features reader --bins
+          cargo build --locked -p cerebro --no-default-features --features agent-chat \
+            --bin cerebro-agent-reader
+          node app/checks/agent-port.mjs
+      - name: Build the Matrix worker and installer with native WebRTC
+        run: |
+          cargo build --locked -p cerebro --bin cerebro
+          cargo test --locked -p cerebro-matrix --lib service::polling
+          cargo clippy --locked -p cerebro -p cerebro-matrix -p cerebro-core -p agent-chat \
+            --bins --tests --no-deps -- -D warnings
+      - name: Install and remove the add-on in an isolated profile
+        if: runner.os == 'macOS'
+        run: node app/checks/addon-port.mjs
+
   advisories:
     name: Rust dependency advisories
     runs-on: ubuntu-26.04
@@ -53,6 +93,7 @@ jobs:
           components: clippy, rustfmt
       - name: Check formatting
         run: |
+          sh app/checks/platforms.sh
           cargo fmt --check -p cerebro -p cerebro-core -p cerebro-matrix -p agent-chat \
             -p cerebro-launcher -p cerebro-media -p replide
       - name: Check installed and bundled Herdr launchers
@@ -91,7 +132,13 @@ jobs:
           cargo tree --locked -p cerebro --edges normal > "$RUNNER_TEMP/cerebro-tree"
           if grep -Fq shiguredo_nvcodec "$RUNNER_TEMP/cerebro-tree"; then exit 1; fi
       - name: Verify independent dependencies and switch installed features
-        run: sh app/checks/features.sh
+        run: |
+          sh app/checks/features.sh
+          cargo build --locked -p agent-chat --features reader --bins
+          cargo build --locked -p cerebro --no-default-features --features agent-chat \
+            --bin cerebro-agent-reader
+          node app/checks/agent-port.mjs
+          node app/checks/addon-port.mjs
       - name: Upgrade from the PR base and reopen encrypted history
         run: |
           if git cat-file -e HEAD^1:app/Cargo.toml 2>/dev/null; then

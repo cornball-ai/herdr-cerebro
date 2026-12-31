@@ -14,7 +14,6 @@ use matrix_sdk::{
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
-use std::os::unix::fs::OpenOptionsExt;
 use std::{fs::File, path::PathBuf, time::Duration};
 use uuid::Uuid;
 use zeroize::Zeroizing;
@@ -160,10 +159,15 @@ pub fn base() -> Result<PathBuf> {
 pub fn acquire() -> Result<File> {
     let dir = base()?;
     crate::ensure(&dir)?;
-    let lock = File::options()
+    let mut options = File::options();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+    let lock = options
         .create(true)
         .truncate(false)
-        .mode(0o600)
         .read(true)
         .write(true)
         .open(dir.join("instance.lock"))

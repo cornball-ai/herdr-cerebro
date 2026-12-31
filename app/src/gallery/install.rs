@@ -323,7 +323,7 @@ pub(super) fn apply(home: &Path, options: &Options) -> Result<()> {
     }
     let mut wanted = files::content()?;
     let exe = env::current_exe().map_err(|_| IO)?;
-    let open = exe.with_file_name("open");
+    let open = exe.with_file_name(cerebro_core::package_entry());
     super::package(&open)?;
     wanted.insert(super::LAUNCHER.into(), files::bytes(&json!(open))?);
     wanted.insert(HELPER.into(), fs::read(exe).map_err(|_| IO)?);

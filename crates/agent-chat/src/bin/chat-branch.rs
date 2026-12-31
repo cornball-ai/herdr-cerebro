@@ -3,18 +3,30 @@
 
 //! In a new agent tab, fork through one selected agent record. Never modify
 //! the source journal or substitute the unbounded fork on an error.
-use agent_chat::boundaries::{RECORD, claude_path, codex_path, point, uuid};
+use agent_chat::boundaries::{RECORD, agent_home, claude_path, codex_path, point, uuid};
 use anyhow::{Context, Result, bail, ensure};
 use serde_json::{Value, json};
 use std::{
     env, fs,
     io::{self, BufRead, BufReader, Read, Seek, SeekFrom, Write},
-    os::unix::{fs::OpenOptionsExt, process::CommandExt},
     path::{Path, PathBuf},
     process::{Command, Stdio},
     sync::mpsc,
     time::Duration,
 };
+
+// Both files belong in the agent's own private profile. On Windows they
+// inherit the directory's ACL. Never put a transcript in a shared temp dir.
+fn new_journal(path: &Path) -> io::Result<fs::File> {
+    let mut options = fs::OpenOptions::new();
+    options.create_new(true).write(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+    options.open(path)
+}
 
 struct Snapshot(PathBuf);
 impl Drop for Snapshot {
@@ -37,11 +49,7 @@ fn snapshot(home: &Path, provider: &str, id: &str, mark: &str) -> Result<Snapsho
         "The journal changed"
     );
     let file = home.join(format!(".cerebro-fork-{}-{id}.jsonl", std::process::id()));
-    let mut out = fs::OpenOptions::new()
-        .create_new(true)
-        .write(true)
-        .mode(0o600)
-        .open(&file)?;
+    let mut out = new_journal(&file)?;
     let snap = Snapshot(file);
     let mut src = (&mut journal).take(end);
     ensure!(io::copy(&mut src, &mut out)? == end, "Incomplete journal");
@@ -72,10 +80,48 @@ fn snapshot(home: &Path, provider: &str, id: &str, mark: &str) -> Result<Snapsho
     Ok(snap)
 }
 
+#[cfg(any(windows, test))]
+fn windows_program(name: &str, dirs: impl Iterator<Item = PathBuf>) -> Result<PathBuf> {
+    ensure!(matches!(name, "claude" | "codex"), "Unsupported agent");
+    for dir in dirs.filter(|p| p.is_absolute()) {
+        for ext in ["exe", "cmd"] {
+            let path = dir.join(format!("{name}.{ext}"));
+            if path.is_file() {
+                // Windows runs npm shims through cmd.exe. Decline paths with
+                // shell expansion, even though arguments are fixed or UUIDs.
+                if ext == "cmd" {
+                    let text = path.to_str().context("Unsupported npm path")?;
+                    ensure!(
+                        !text.contains(['%', '!', '"', '\r', '\n']),
+                        "Unsafe npm path"
+                    );
+                }
+                return Ok(path);
+            }
+        }
+    }
+    bail!("No {name} executable or npm command on PATH")
+}
+
+fn agent(name: &str) -> Result<Command> {
+    #[cfg(windows)]
+    {
+        let path = env::var_os("PATH").context("Missing PATH")?;
+        Ok(Command::new(windows_program(
+            name,
+            env::split_paths(&path),
+        )?))
+    }
+    #[cfg(unix)]
+    {
+        Ok(Command::new(name))
+    }
+}
+
 // The app server owns ID generation, ancestry, index registration and replay.
 // It sees only the selected prefix. No turn is submitted.
 fn fork(path: &Path, id: &str) -> Result<String> {
-    let mut child = Command::new("codex")
+    let mut child = agent("codex")?
         .args(["app-server", "--listen", "stdio://"])
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
@@ -129,27 +175,38 @@ fn fork(path: &Path, id: &str) -> Result<String> {
     Ok(next)
 }
 
-fn claude_home() -> Result<PathBuf> {
-    env::var_os("CLAUDE_CONFIG_DIR")
-        .map(PathBuf::from)
-        .or_else(|| env::var_os("HOME").map(|h| PathBuf::from(h).join(".claude")))
-        .context("Missing Claude home")
+#[cfg(unix)]
+fn resume(command: &mut Command, _journal: Option<Snapshot>) -> Result<()> {
+    use std::os::unix::process::CommandExt;
+    // Keep Herdr's foreground PID and roll back a failed launch.
+    Err(command.exec().into())
+}
+
+#[cfg(windows)]
+fn resume(command: &mut Command, journal: Option<Snapshot>) -> Result<()> {
+    let mut child = command.spawn()?;
+    // Once the agent starts, even an unsuccessful exit can leave messages.
+    // Its journal belongs to the user from this point on.
+    std::mem::forget(journal);
+    let status = child.wait()?;
+    std::process::exit(status.code().unwrap_or(1))
 }
 
 // Interactive Claude ignores --resume-session-at, and --fork-session only
 // writes its journal on the next turn. Start a separate session file now so
 // the observer can read it immediately, even before the first prompt.
 fn claude_fork(home: &Path, id: &str, snap: Snapshot) -> Result<(String, Snapshot)> {
+    // The reader already has UUID v4 support. Minimal Linux host tools
+    // can continue using the kernel without pulling in desktop libraries.
+    #[cfg(feature = "reader")]
+    let next = ::uuid::Uuid::new_v4().to_string();
+    #[cfg(not(feature = "reader"))]
     let next = fs::read_to_string("/proc/sys/kernel/random/uuid")?
         .trim()
         .to_owned();
     ensure!(uuid(&next) && next != id);
     let path = claude_path(home, id)?.with_file_name(format!("{next}.jsonl"));
-    let mut out = fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .mode(0o600)
-        .open(&path)?;
+    let mut out = new_journal(&path)?;
     let guard = Snapshot(path);
     for line in BufReader::new(fs::File::open(&snap.0)?).lines() {
         let line = line?;
@@ -179,30 +236,72 @@ fn main() -> Result<()> {
     };
     let provider = args.next().unwrap_or_else(|| "codex".to_owned());
     ensure!(args.next().is_none() && uuid(&id), "Invalid session");
-    if provider == "claude" {
-        let home = claude_home()?;
-        let snap = snapshot(&home, &provider, &id, &mark)?;
-        let (next, _journal) = claude_fork(&home, &id, snap)?;
-        // The exec keeps Herdr's foreground PID. The guard removes the new
-        // journal only if exec fails. The source is never reopened for writing.
-        return Err(Command::new("claude")
-            .args(["--resume", &next])
-            .exec()
-            .into());
-    }
-    let home = env::var_os("CODEX_HOME")
-        .map(PathBuf::from)
-        .or_else(|| env::var_os("HOME").map(|h| PathBuf::from(h).join(".codex")))
-        .context("Missing Codex home")?;
+    let home = agent_home(&provider)?;
     let snap = snapshot(&home, &provider, &id, &mark)?;
+    if provider == "claude" {
+        let (next, journal) = claude_fork(&home, &id, snap)?;
+        return resume(agent("claude")?.args(["--resume", &next]), Some(journal));
+    }
     let next = fork(&snap.0, &id)?;
     drop(snap);
-    Err(Command::new("codex").args(["resume", &next]).exec().into())
+    resume(agent("codex")?.args(["resume", &next]), None)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn resolve_native_or_npm_agent_in_absolute_path_order() -> Result<()> {
+        let dir = env::temp_dir().join(format!("chat tools {}", std::process::id()));
+        fs::create_dir(&dir)?;
+        let shim = dir.join("codex.cmd");
+        let native = dir.join("codex.exe");
+        let other = dir.join("other");
+        fs::create_dir(&other)?;
+        let second = other.join("codex.exe");
+        fs::write(&second, "")?;
+        fs::write(&shim, "")?;
+        let dirs = || [PathBuf::from("."), dir.clone(), other.clone()].into_iter();
+        assert_eq!(windows_program("codex", dirs())?, shim);
+        fs::write(&native, "")?;
+        assert_eq!(windows_program("codex", dirs())?, native);
+        assert!(windows_program("../codex", dirs()).is_err());
+        assert!(windows_program("claude", dirs()).is_err());
+        let special = dir.join("%TEMP%");
+        fs::create_dir(&special)?;
+        fs::write(special.join("claude.cmd"), "")?;
+        assert!(windows_program("claude", std::iter::once(special.clone())).is_err());
+        fs::remove_file(special.join("claude.cmd"))?;
+        fs::remove_dir(special)?;
+        for file in [shim, native, second] {
+            fs::remove_file(file)?;
+        }
+        fs::remove_dir(other)?;
+        fs::remove_dir(dir)?;
+        Ok(())
+    }
+    #[test]
+    fn a_failed_launch_rolls_back_only_the_new_journal() -> Result<()> {
+        let dir = env::temp_dir().join(format!("chat-spawn-{}", std::process::id()));
+        fs::create_dir(&dir)?;
+        let path = dir.join("selected.jsonl");
+        let mut file = new_journal(&path)?;
+        writeln!(file, "selected")?;
+        drop(file);
+        assert!(new_journal(&path).is_err());
+        assert_eq!(fs::read_to_string(&path)?, "selected\n");
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            assert_eq!(fs::metadata(&path)?.permissions().mode() & 0o077, 0);
+        }
+        let mut missing = Command::new(dir.join("absent"));
+        assert!(resume(&mut missing, Some(Snapshot(path.clone()))).is_err());
+        assert!(!path.exists());
+        fs::remove_dir(dir)?;
+        Ok(())
+    }
+
     #[test]
     fn first_claude_prompt_needs_no_header() -> Result<()> {
         let id = "ee0953c6-fceb-496b-8920-c38bfeef3001";
