@@ -13,6 +13,17 @@ permissions:
   contents: read
 
 jobs:
+  advisories:
+    name: Rust dependency advisories
+    runs-on: ubuntu-26.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+      - run: cargo install --locked --version 0.22.3 cargo-deny
+      - run: cargo deny --locked --manifest-path app/Cargo.toml check advisories
+
   observer:
     name: Cerebro, observer and native launcher
     runs-on: ubuntu-26.04
@@ -40,20 +51,20 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: clippy, rustfmt
-      - name: Format and check the shipped dependency graph
+      - name: Check formatting
         run: |
           cargo fmt --check -p cerebro -p cerebro-core -p cerebro-matrix -p agent-chat \
             -p cerebro-launcher -p cerebro-media -p replide
-          cargo install --locked --version 0.22.3 cargo-deny
-          cargo deny --locked --manifest-path app/Cargo.toml check advisories
       - name: Check installed and bundled Herdr launchers
         run: sh app/checks/launcher.sh
-      - name: Check for Linux keyring and audio build headers
+      - name: Install Linux build prerequisites
         run: |
-          if ! pkg-config --exists dbus-1 alsa; then
-            sudo apt-get update
-            sudo apt-get install -y pkg-config libdbus-1-dev libasound2-dev
-          fi
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            clang libclang-dev cmake pkg-config linux-libc-dev \
+            libdbus-1-dev libglib2.0-dev libasound2-dev libpulse-dev
+          pkg-config --exists dbus-1 glib-2.0 gobject-2.0 gio-2.0 alsa libpulse
+          clang++ --version
       - name: Lint the mod packages and test the Matrix libraries
         run: |
           cargo clippy --locked --all-targets --no-deps -p cerebro -p cerebro-core \
