@@ -109,7 +109,11 @@ fn socket() -> Result<UnixStream> {
     #[cfg(unix)]
     cmd.process_group(0);
     #[cfg(windows)]
-    std::os::windows::process::CommandExt::creation_flags(&mut cmd, 0x0800_0000); // CREATE_NO_WINDOW
+    {
+        cerebro_core::windows::isolate_worker_pipes()
+            .map_err(|_| "Could not detach the Matrix worker from the calling process.")?;
+        std::os::windows::process::CommandExt::creation_flags(&mut cmd, 0x0800_0000); // CREATE_NO_WINDOW
+    }
     let mut child = cmd
         .arg("--worker")
         .env("CEREBRO_RUST_PREVIEW", "1")

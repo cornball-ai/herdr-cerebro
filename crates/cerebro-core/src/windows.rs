@@ -14,7 +14,7 @@ use winapi_util::file;
 // Keep the Win32 interface private and the rest of the crate safe Rust.
 #[allow(unsafe_code)]
 mod native;
-pub use native::desktop_open;
+pub use native::{desktop_open, isolate_worker_pipes};
 
 pub mod gallery {
     use super::*;

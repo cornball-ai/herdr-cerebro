@@ -136,8 +136,14 @@ test("the installed add-on can find both helpers and revoke its copy", t => {
     }
     // The worker rejects a foreign settings namespace before it reads accounts.
     // The second request goes through the separate, idle call-control socket.
+    const start = Date.now();
     const probe = run(helper,"--panel","settings","fixture","list","");
     assert.equal(JSON.parse(probe).error,"Could not read or save the private settings.");
+    // A worker that inherits the helper's stdout or stderr keeps the caller
+    // waiting until the 28-second idle exit. It must still be running below.
+    const elapsed = Date.now()-start;
+    t.diagnostic("Cold worker reply in "+elapsed+" ms.");
+    assert.ok(elapsed<15000,"The helper held its caller open after replying.");
     assert.deepEqual(JSON.parse(run(helper,"--panel","call-bar","","","")),{call:null});
     t.diagnostic("The installed worker answered on the settings and call-control sockets.");
   } else {

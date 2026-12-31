@@ -14,7 +14,7 @@ use std::{
     ptr::{null, null_mut},
 };
 use windows_sys::Win32::{
-    Foundation::LocalFree,
+    Foundation::{HANDLE_FLAG_INHERIT, LocalFree, SetHandleInformation},
     Security::{
         ACCESS_ALLOWED_ACE, ACE_HEADER,
         Authorization::{GetSecurityInfo, SE_FILE_OBJECT},
@@ -100,6 +100,66 @@ pub(super) fn private(file: &File) -> bool {
         LocalFree(descriptor);
         ok
     }
+}
+
+/// Keep the caller's pipes out of a long-running child. Redirecting the
+/// child's stdio to NUL doesn't clear inheritance on the original handles.
+pub fn isolate_worker_pipes() -> io::Result<()> {
+    fn isolate(stream: impl AsRawHandle + winapi_util::AsHandleRef) -> io::Result<()> {
+        if winapi_util::file::typ(&stream).is_ok_and(|kind| kind.is_pipe()) {
+            // SAFETY: stream owns a borrow of the live standard handle.
+            // Change only its inheritance flag, without closing the handle.
+            if unsafe { SetHandleInformation(stream.as_raw_handle(), HANDLE_FLAG_INHERIT, 0) } == 0
+            {
+                return Err(io::Error::last_os_error());
+            }
+        }
+        Ok(())
+    }
+    isolate(io::stdin())?;
+    isolate(io::stdout())?;
+    isolate(io::stderr())
+}
+
+#[test]
+fn worker_does_not_inherit_reply_pipes() -> io::Result<()> {
+    use std::{env, process::Command};
+    use windows_sys::Win32::Foundation::GetHandleInformation;
+    // Only change flags inside the isolated process with piped output.
+    if env::var_os("CEREBRO_TEST_INHERITANCE").is_none() {
+        let result = Command::new(env::current_exe()?)
+            .env("CEREBRO_TEST_INHERITANCE", "1")
+            .args([
+                "--exact",
+                "windows::native::worker_does_not_inherit_reply_pipes",
+                "--nocapture",
+            ])
+            .output()?;
+        assert!(
+            result.status.success(),
+            "{}",
+            String::from_utf8_lossy(&result.stderr)
+        );
+        assert!(String::from_utf8_lossy(&result.stdout).contains("reply pipes checked"));
+        return Ok(());
+    }
+    let pipes = [io::stdout().as_raw_handle(), io::stderr().as_raw_handle()];
+    for pipe in pipes {
+        // SAFETY: the child keeps both standard handles open for this test.
+        assert_ne!(
+            unsafe { SetHandleInformation(pipe, HANDLE_FLAG_INHERIT, HANDLE_FLAG_INHERIT) },
+            0
+        );
+    }
+    isolate_worker_pipes()?;
+    for pipe in pipes {
+        let mut flags = 0;
+        // SAFETY: pipe is still open and flags points to a writable DWORD.
+        assert_ne!(unsafe { GetHandleInformation(pipe, &mut flags) }, 0);
+        assert_eq!(flags & HANDLE_FLAG_INHERIT, 0);
+    }
+    println!("reply pipes checked");
+    Ok(())
 }
 
 // ShellExecute accepts a single UTF-16 target without Explorer's command
