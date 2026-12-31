@@ -13,6 +13,65 @@ permissions:
   contents: read
 
 jobs:
+  preview-notices:
+    name: Inventory preview dependencies
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'pull_request' && github.head_ref == 'port/mac-windows' &&
+       github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-26.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rust-docs
+      - name: Collect licenses from the two locked runtime graphs
+        run: |
+          bash app/scripts/preview.sh notices aarch64-apple-darwin
+          bash app/scripts/preview.sh notices x86_64-pc-windows-msvc
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: preview-inventory
+          path: inventory/
+          if-no-files-found: error
+          retention-days: 7
+
+  preview:
+    name: Test preview on ${{ matrix.target }}
+    needs: preview-notices
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 100
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-latest
+            target: aarch64-apple-darwin
+          - os: windows-latest
+            target: x86_64-pc-windows-msvc
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: preview-inventory
+          path: inventory
+      - name: Build the chat-only binaries and test installation and removal
+        shell: bash
+        run: bash app/scripts/preview.sh package ${{ matrix.target }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: preview-${{ matrix.target }}
+          path: ${{ matrix.target }}.tar.gz
+          if-no-files-found: error
+          retention-days: 7
+
   desktop:
     name: Native helpers on ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
@@ -121,6 +180,7 @@ jobs:
           cargo test --locked -p replide
           sh app/checks/replide.sh
           cargo test --locked -p cerebro-matrix
+          cargo test --locked -p cerebro-matrix --no-default-features --lib chat_only_has_no_calls
           cargo test --locked -p cerebro --no-default-features --features matrix
           cargo test --locked -p cerebro --no-default-features --features agent-chat
       - name: Check the optional camera sender without a GPU

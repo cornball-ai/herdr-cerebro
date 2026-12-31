@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 //! Live text is ephemeral. Never put it in the global call bar or room caches.
+#[cfg(feature = "calls")]
 use matrix_sdk::{
     Room,
     deserialized_responses::{AlgorithmInfo, EncryptionInfo},
@@ -9,9 +10,12 @@ use matrix_sdk::{
     ruma::{events::AnyToDeviceEvent, serde::Raw},
 };
 use serde_json::Value;
+#[cfg(feature = "calls")]
 use std::sync::{Arc, Mutex};
+#[cfg(feature = "calls")]
 use twayblade_core::calls::native::{Member, members};
 
+#[cfg(feature = "calls")]
 pub(super) struct Captions {
     latest: Arc<Mutex<(u64, Value)>>,
     _guard: EventHandlerDropGuard,
@@ -54,6 +58,7 @@ pub(crate) fn saved(content: &Value, sender: &str, peer: &str, owner: &str) -> O
     turns(&tag["turns"], false)
 }
 
+#[cfg(feature = "calls")]
 fn matches_call(
     body: &Value,
     room: &str,
@@ -80,6 +85,7 @@ fn matches_call(
             .any(|m| m.user_id == peer && m.device_id == remote)
 }
 
+#[cfg(feature = "calls")]
 impl Captions {
     pub(super) fn listen(room: &Room, peer: &str) -> Option<Self> {
         if peer.is_empty() || peer == room.own_user_id().as_str() {
@@ -156,6 +162,7 @@ mod tests {
     use super::*;
     use serde_json::json;
 
+    #[cfg(feature = "calls")]
     #[test]
     fn only_the_current_desktop_and_peer_can_supply_live_captions()
     -> Result<(), Box<dyn std::error::Error>> {

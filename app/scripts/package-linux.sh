@@ -51,6 +51,10 @@ case "$features" in
 esac
 case "$features" in
     *'"matrix":true'*)
+        case "$features" in
+            *'"calls":true'*) ;;
+            *) echo 'Build Linux Matrix packages with calls enabled.' >&2; exit 1 ;;
+        esac
         bash "$app/scripts/check-webrtc.sh" "$release/cerebro"
         test -x "$release/cerebro-media" ||
             { echo 'Run bash app/scripts/build-linux.sh with Matrix enabled.' >&2; exit 1; }

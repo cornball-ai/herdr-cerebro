@@ -100,6 +100,7 @@ pub struct Account {
     pub(crate) sync_requests:
         Arc<Mutex<std::collections::HashMap<matrix_sdk::ruma::OwnedRoomId, usize>>>,
     pub(crate) sync_request_updates: tokio::sync::watch::Sender<Vec<matrix_sdk::ruma::OwnedRoomId>>,
+    #[cfg(feature = "calls")]
     pub(crate) call_slot: Arc<tokio::sync::Semaphore>,
     /// Live timelines of recently opened rooms, reused on return (#173).
     pub(crate) recent_timelines: crate::conversation::RecentTimelines,
@@ -178,6 +179,7 @@ impl Account {
         let store_path = context.store_path(store_id);
         let session_store = context.slot(store_id);
         Self {
+            #[cfg(feature = "calls")]
             call_slot: crate::calls::call_slot(&client),
             client,
             thread_read_updates: tokio::sync::broadcast::channel(32).0,

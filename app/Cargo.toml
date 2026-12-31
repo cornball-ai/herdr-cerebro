@@ -8,16 +8,17 @@ publish = false
 license = "AGPL-3.0-or-later"
 
 [features]
-default = ["matrix", "agent-chat"]
+default = ["matrix", "agent-chat", "calls"]
 replide = ["dep:replide"]
 matrix = ["dep:cerebro-matrix"]
-nvenc = ["matrix", "cerebro-matrix/nvenc"]
+calls = ["matrix", "cerebro-matrix/calls"]
+nvenc = ["calls", "cerebro-matrix/nvenc"]
 agent-chat = ["dep:agent-chat", "cerebro-matrix?/mirror"]
 
 [dependencies]
 replide = { path = "../crates/replide", optional = true }
 cerebro-core = { path = "../crates/cerebro-core" }
-cerebro-matrix = { path = "../crates/cerebro-matrix", optional = true }
+cerebro-matrix = { path = "../crates/cerebro-matrix", optional = true, default-features = false }
 agent-chat = { path = "../crates/agent-chat", features = ["reader"], optional = true }
 serde_json.workspace = true
 

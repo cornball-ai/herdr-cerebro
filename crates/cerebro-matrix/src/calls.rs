@@ -3,9 +3,8 @@
 
 //! One MatrixRTC call per desktop. Only the persistent top bar renews its
 //! lease. The worker owns the SDK session, capture, encryption and signalling.
-pub(crate) mod captions;
 mod speaker;
-use crate::{Result, call_video::Preview};
+use crate::{Result, call_video::Preview, captions};
 use matrix_sdk::{Client, Room, RoomState};
 use serde_json::{Value, json};
 use std::collections::{HashMap, HashSet};

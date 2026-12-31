@@ -10,7 +10,9 @@ publish.workspace = true
 license = "AGPL-3.0-or-later"
 
 [features]
-nvenc = ["twayblade-media/nvenc"]
+default = ["calls"]
+calls = ["dep:twayblade-media", "twayblade-core/calls"]
+nvenc = ["calls", "twayblade-media/nvenc"]
 mirror = ["cerebro-core/terminal"]
 
 [dependencies]
@@ -26,7 +28,7 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tokio = { version = "1", features = ["rt-multi-thread", "time", "macros", "sync", "io-util", "process"] }
 twayblade-core = { path = "../../matrix/crates/core", default-features = false }
-twayblade-media = { path = "../../matrix/crates/media" }
+twayblade-media = { path = "../../matrix/crates/media", optional = true }
 uuid = { version = "1", features = ["v4", "serde"] }
 zeroize = "1"
 

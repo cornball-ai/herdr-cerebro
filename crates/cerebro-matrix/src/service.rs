@@ -175,7 +175,7 @@ pub fn call(build: &str, args: Vec<String>) -> Result<Value> {
     if args.len() != 4 {
         return Err(FAILED);
     }
-    let issued = twayblade_core::calls::ringing::now_ms();
+    let issued = crate::now_ms();
     let body = if matches!(
         args[0].as_str(),
         "send" | "react" | "room-update" | "room-create" | "room-search" | "member-chat"
@@ -292,6 +292,7 @@ async fn run(
         return Ok(None);
     }
     *worker = Some(lock);
+    #[cfg(feature = "calls")]
     if let Ok(home) = crate::app_home() {
         crate::call_video::cleanup(&dir, &home.join("private-room"));
     }
@@ -368,13 +369,7 @@ async fn run(
             }
             cerebro_core::check_activation()?;
             let action = req["args"][0].as_str().ok_or(IO)?;
-            let check_age = || {
-                check_queue(
-                    action,
-                    &req["issued"],
-                    twayblade_core::calls::ringing::now_ms(),
-                )
-            };
+            let check_age = || check_queue(action, &req["issued"], crate::now_ms());
             check_age()?;
             let verify = action == "settings"
                 && req["args"][1] == "matrix"

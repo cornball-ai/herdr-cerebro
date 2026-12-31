@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026-Present cornball.ai
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-// Local developer builds only. No release archives or changes to Herdr.
+// Stage the three programs. The packager adds notices before archiving.
 import { constants, copyFileSync, mkdirSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";

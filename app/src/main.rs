@@ -49,6 +49,8 @@ const NVENC: bool = cfg!(all(
 #[cfg(feature = "matrix")]
 const MATRIX_BUILD: &str = if NVENC {
     concat!(env!("CARGO_PKG_VERSION"), "+nvenc")
+} else if !cfg!(feature = "calls") {
+    concat!(env!("CARGO_PKG_VERSION"), "+chat")
 } else {
     env!("CARGO_PKG_VERSION")
 };
@@ -121,6 +123,7 @@ fn main() {
             "{}",
             json!({
                 "matrix": cfg!(feature = "matrix"), "agent-chat": cfg!(feature = "agent-chat"),
+                "calls": cfg!(feature = "calls"),
                 "replide": cfg!(feature = "replide"),
                 "nvenc": NVENC
             })

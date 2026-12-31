@@ -60,6 +60,18 @@ test("the installed add-on can find both helpers and revoke its copy", t => {
     for (const file of ["open", "cerebro-media"]) copyFileSync("/bin/false", join(pkg,file));
   }
   const version = run(exe,"--version").split(" ")[1];
+  if (process.env.CEREBRO_TEST_CHAT_ONLY==="1") {
+    const manifest = readFileSync(new URL("../Cargo.toml",import.meta.url),"utf8");
+    assert.equal(version,manifest.match(/^version = "([^"]+)"/m)[1]);
+    const host = JSON.parse(run(exe,"--host-version"));
+    for (const name of ["chat-observer","chat-branch"]) {
+      assert.equal(run(join(bin,name+suffix),"--version"),name+" "+host);
+    }
+    assert.deepEqual(JSON.parse(run(exe,"--features")), {
+      matrix:true, "agent-chat":true, calls:false, nvenc:false, replide:false
+    });
+    t.diagnostic("Matrix and Agent Chat enabled. Calls, NVENC and Replide omitted.");
+  }
   if (process.platform==="darwin" || windows) {
     assert.throws(() => run(exe), err => err.status===2 && err.stderr.includes("--install-herdr"));
     assert.equal(existsSync(join(profile,"private-room")),false);

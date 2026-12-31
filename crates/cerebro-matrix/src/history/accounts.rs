@@ -3,12 +3,11 @@
 
 //! One reader per saved device. Only the picker and the sidebar combine
 //! accounts. An action must resolve to one existing binding or ticket.
-use super::{CallBar, Deferred, Live, STALE};
+use super::{Deferred, Live, STALE};
 use crate::{IO, Result, auth};
 use serde_json::{Value, json};
 use std::{
     collections::BTreeMap,
-    sync::{Arc, Mutex},
     time::{Duration, Instant},
 };
 use tokio::task::JoinHandle;
@@ -30,12 +29,24 @@ pub struct Accounts {
     pub bars: Bars,
 }
 
+#[cfg(feature = "calls")]
+use std::sync::{Arc, Mutex};
 #[derive(Default, Clone)]
-pub struct Bars(Arc<Mutex<Vec<CallBar>>>);
+pub struct Bars(#[cfg(feature = "calls")] Arc<Mutex<Vec<super::CallBar>>>);
 
 impl Bars {
+    // The shared sidebar also polls builds with the call engine omitted.
+    #[cfg(not(feature = "calls"))]
+    pub async fn request(&self, req: &Value) -> Result<Value> {
+        match req["args"][0].as_str() {
+            Some("call-bar") => Ok(json!({"call":null})),
+            _ => Err(STALE),
+        }
+    }
+
     // There can be only one live call. Controls and preview tickets still
     // have to pass that call's own ID and membership checks.
+    #[cfg(feature = "calls")]
     pub async fn request(&self, req: &Value) -> Result<Value> {
         let bars = self.0.lock().map_err(|_| IO)?.clone();
         let mut incoming = None;
@@ -123,12 +134,14 @@ impl Accounts {
     }
 
     fn insert(&mut self, live: Live) -> Result<()> {
+        #[cfg(feature = "calls")]
         self.bars.0.lock().map_err(|_| IO)?.push(live.bar.clone());
         self.ready.insert(live.desktop.slot, live);
         Ok(())
     }
 
     pub async fn in_call(&self) -> bool {
+        #[cfg(feature = "calls")]
         for live in self.ready.values() {
             if live.in_call().await {
                 return true;
@@ -273,7 +286,10 @@ impl Accounts {
                     .unread
                     .values()
                     .any(|u| Some(u.handle) == token),
+                #[cfg(feature = "calls")]
                 "open-call" => live.bar.calls.lock().await.incoming_room(key).is_ok(),
+                #[cfg(not(feature = "calls"))]
+                "open-call" => false,
                 _ => live
                     .links
                     .iter()

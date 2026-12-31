@@ -6,6 +6,7 @@ pub mod agent_cards;
 pub mod agent_start;
 pub mod auth;
 pub mod avatars;
+#[cfg(feature = "calls")]
 pub mod calls;
 pub mod channels;
 pub mod conversation;

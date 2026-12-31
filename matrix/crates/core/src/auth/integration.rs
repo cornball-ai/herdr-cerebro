@@ -2627,7 +2627,7 @@ async fn spaces_hierarchy_invites_creation_restricted_join_and_selective_leave()
     );
     let powers = checked(voice_room.power_levels().await, "voice channel permissions");
     let bob_id = bob.client.user_id().expect("Bob");
-    assert!(powers.user_can_send_state(bob_id, crate::calls::native::MEMBER_EVENT.into()));
+    assert!(powers.user_can_send_state(bob_id, crate::channels::MEMBER_EVENT.into()));
     assert!(!powers.user_can_send_message(
         bob_id,
         matrix_sdk::ruma::events::MessageLikeEventType::RoomMessage
@@ -2636,6 +2636,7 @@ async fn spaces_hierarchy_invites_creation_restricted_join_and_selective_leave()
         bob_id,
         matrix_sdk::ruma::events::MessageLikeEventType::RoomEncrypted
     ));
+    #[cfg(feature = "calls")]
     assert!(matches!(
         crate::calls::NativeCall::start(&bob, &voice, true).await,
         Err(crate::calls::CallError::InvalidRoom)

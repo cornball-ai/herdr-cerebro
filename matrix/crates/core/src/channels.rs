@@ -2,6 +2,7 @@
 use matrix_sdk::ruma::room::RoomType;
 
 pub const VOICE_ROOM_TYPE: &str = "com.twayblade.voice";
+pub const MEMBER_EVENT: &str = "org.matrix.msc3401.call.member";
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum ChannelKind {

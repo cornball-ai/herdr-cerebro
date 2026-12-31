@@ -8,8 +8,12 @@ use cerebro_core::{IO, Result, app_home, draft, ensure, files, read_json, save, 
 
 mod auth;
 mod avatars;
+#[cfg(feature = "calls")]
 mod call_video;
+#[cfg(feature = "calls")]
 mod calls;
+#[path = "calls/captions.rs"]
+mod captions;
 mod create;
 mod download;
 mod edits;
@@ -25,6 +29,10 @@ pub mod service;
 mod settings;
 mod speakers;
 mod verification;
+
+fn now_ms() -> u64 {
+    u64::from(matrix_sdk::ruma::MilliSecondsSinceUnixEpoch::now().0)
+}
 
 // Callers validate an HTTPS sign-in URL, a saved PDF or its Downloads folder.
 // Pass one argument to the desktop opener, never a shell command.

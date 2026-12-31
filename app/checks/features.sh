@@ -22,10 +22,13 @@ build() {
     chmod 700 "$tmp/$name/open"
 }
 
-build matrix --no-default-features --features matrix
+build matrix --no-default-features --features matrix,calls
 build agent-chat --no-default-features --features agent-chat
 build replide --no-default-features --features replide
 build both
+for graph in matrix both; do
+    grep -q '^webrtc-sys ' "$tmp/$graph.tree"
+done
 sh app/checks/gallery-install.sh "$tmp/both/cerebro"
 # The private tree can also test official and generic packages in one profile.
 if [ -f app/assets/server_cornball.png ]; then
