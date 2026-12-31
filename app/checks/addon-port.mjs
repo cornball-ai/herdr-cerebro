@@ -120,6 +120,9 @@ test("the installed add-on can find both helpers and revoke its copy", t => {
     const probe = run(helper,"--panel","settings","fixture","list","");
     assert.equal(JSON.parse(probe).error,"Could not read or save the private settings.");
     assert.deepEqual(JSON.parse(run(helper,"--panel","call-bar","","","")),{call:null});
+    t.diagnostic("The installed worker answered on the settings and call-control sockets.");
+  } else {
+    t.diagnostic("Skipping the Windows runtime folder outside a hosted runner.");
   }
   run(exe,"--uninstall-herdr");
   assert.equal(existsSync(helper),false);

@@ -387,6 +387,9 @@ mod tests {
         let home = std::env::temp_dir().join(Uuid::new_v4().to_string());
         crate::ensure(&home)?;
         let status = std::process::Command::new(std::env::current_exe().map_err(|_| IO)?)
+            .env_clear()
+            .env("HOME", &home)
+            .env("TMPDIR", &home)
             .env("XDG_RUNTIME_DIR", &home)
             .env("XDG_CONFIG_HOME", home.join("config"))
             .env("CEREBRO_PREVIEW_TEST_HOME", &home)
