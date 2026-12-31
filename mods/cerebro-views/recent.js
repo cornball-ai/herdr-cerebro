@@ -3,6 +3,7 @@
 // Cerebro changes by cornball.ai, 2026. One local order across all connected machines.
 
 import { conversationTitle } from "./title.js";
+import { helperPath } from "./desktop.js";
 import { avatar, EMOJI } from "./avatar.js";
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex, ScrollHandle } from "gpui-base";
@@ -203,7 +204,7 @@ function openUnread(handle, cx, keyboard) {
   if (handle === "invitations") return run("mod.open", {name:"cerebro-direct"});
   cx.spawn(async () => {
     try {
-      const r = await exec(appHome() + "/private-room/helper",
+      const r = await exec(helperPath(),
         ["--panel","open-unread","sidebar","activity",handle], {timeout:55000});
       const result = !r.code && JSON.parse(r.stdout);
       if (result?.opened) {

@@ -5,7 +5,7 @@ import { AgentHistory, readFailure, installOnHost } from "./history.js";
 import { pendingInputs } from "./pending.js";
 import { View, div } from "gpui-kit";
 import { v_flex } from "gpui-base";
-import { selected, showing, helper, thread, target, sameTarget } from "./modes.js";
+import { selected, showing, helper, thread, target, sameTarget, providerName } from "./modes.js";
 import { Composer } from "./composer.js";
 import { Conversation, messageDraft, composeHint } from "./conversation.js";
 import { settings, terminalRows, agents, spaces, focused, theme, run, checking, props, shared, setShared, window, writeTextFile } from "herdr";
@@ -27,7 +27,7 @@ function remember(key, id, time) {
 }
 
 function available() {
-  return agents().filter(a => ["codex","claude","claude-code"].includes(a.app || a.program?.key));
+  return agents().filter(a => ["codex","claude","claude-code"].includes(providerName(a.app || a.program?.key)));
 }
 
 export default class AgentChat extends View {
@@ -335,7 +335,7 @@ export default class AgentChat extends View {
     });
   }
   voice(row) {
-    if (!this.pin?.machine || !this.session || !row.bot || row.tool) return {};
+    if (window()?.platform !== "linux" || !this.pin?.machine || !this.session || !row.bot || row.tool) return {};
     if (!this.playback) return {play:(item,cx) => this.play(item,cx),
       playHint:row.clipped ? "Read excerpt on " + this.pin.machine : "Read aloud on " + this.pin.machine};
     if (row.text !== this.playback.text || row.time !== this.playback.time) return {};
@@ -379,6 +379,7 @@ export default class AgentChat extends View {
     });
   }
   composer() {
+    if (window()?.platform === "windows") return null;
     return this.draftKey && {tools:this.tools, key:this.draftKey, upload:!!this.pin?.machine, input:this.draft, sending:!!this.sending,
       submit:(_, cx) => this.send(cx),
       resize:this.dock && ((size, cx) => {
@@ -419,6 +420,7 @@ export default class AgentChat extends View {
   }
   render(cx) {
     const t = theme();
+    const hint = window()?.platform === "windows" ? "Use Terminal to reply on Windows." : composeHint;
     if (this.dock) {
       this.bind(cx);
       const composer = this.composer();
@@ -442,7 +444,7 @@ export default class AgentChat extends View {
         empty:this.error || (this.loading || !this.pin ? "Opening thread…" : "No messages yet."),
         composer:selected()?.status !== "blocked" && this.composer(),
         status:selected()?.status === "blocked" ? "Needs input. Use Review in Terminal above." : this.pageError || this.notice || this.error || (this.sending ? "Waiting for Herdr…" :
-          this.draftKey ? composeHint : "Checking agent…")
+          this.draftKey ? hint : "Checking agent…")
       });
     }
     if (this.setup) return this.setupView(t);
@@ -460,7 +462,7 @@ export default class AgentChat extends View {
       items: this.rows, ...this.timeline(),
       body: this.pin ? null : this.picker(t),
       empty: this.loading ? "Opening thread…" : "No messages yet.",
-      composer: this.composer(), status: this.pin && (this.pageError || this.error || this.notice || composeHint)
+      composer: this.composer(), status: this.pin && (this.pageError || this.error || this.notice || hint)
     });
   }
 }

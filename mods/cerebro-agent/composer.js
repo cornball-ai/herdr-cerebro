@@ -4,6 +4,7 @@
 import { div, image, svg } from "gpui-kit";
 import { v_flex, h_flex, Popup, Input, InputState } from "gpui-base";
 import { pickFiles, writeTextFile, window } from "herdr";
+import { imageClipboard } from "./desktop.js";
 import { shortcodeAt, searchEmoji, insertEmoji } from "./shortcodes.js";
 import { symbol } from "./emoji.js";
 
@@ -64,6 +65,11 @@ export class Composer {
   }
   paste(c, cx) {
     if (!c?.key || this.busy || c.sending || !this.current(c.key)) return;
+    if (c.upload && !imageClipboard()) {
+      this.problem = "Use + to attach an image from a file on this desktop.";
+      cx.notify();
+      return;
+    }
     if (!c.upload || this.file(c.key)) {
       this.problem = !c.upload ? "Image attachments aren’t available here." :
         "Remove the current file before pasting another image.";
@@ -254,7 +260,7 @@ export class Composer {
     return h_flex().flex_none().items_center().gap(1)
       .child(Popup.new("compose-emoji",picker).size(32).anchor("bottom_right")
         .when(on,el=>el.content(this.grid(c,t))))
-      .when(!c.saving, el=>el.child(icon("dictate",this.take ? "stop-recording" : "mic",
+      .when(!c.saving && window()?.platform === "linux", el=>el.child(icon("dictate",this.take ? "stop-recording" : "mic",
         this.take ? "Finish dictation" : "Dictate with private Whisper",t,cx=>this.mic(c,cx),!!this.take)));
   }
   extra(c,t) {

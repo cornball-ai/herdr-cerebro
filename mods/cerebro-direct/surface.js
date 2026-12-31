@@ -3,7 +3,7 @@
 
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex, InputState, ScrollHandle } from "gpui-base";
-import { appHome, settings, checking, closeOverlay, run, exec, focused, spaces, panes, props, theme,
+import { settings, checking, closeOverlay, run, exec, focused, spaces, panes, props, theme,
   writeTextFile, window, shared, setShared, openOverlay, nextCommand } from "herdr";
 
 import { Composer } from "./composer.js";
@@ -14,10 +14,10 @@ import { chatPane, callTools, CallPreview, findRequested, confirmation, liveCapt
 import { RoomCreator } from "./create.js";
 import { MemberCard } from "./member.js";
 import { Media, PictureView, callPictures, copyPicture, openPicture } from "./media.js";
+import { helperPath as helper, imageClipboard } from "./desktop.js";
 import { avatar, senderAvatar } from "./avatar.js";
 import { Conversation, messageDraft, composeHint, roomDate, roomMatches, bubbleColors } from "./conversation.js";
 
-const helper = () => appHome() + "/private-room/helper";
 const FIND_ROOM = "cerebro.find-room";
 const call = (...args) => runHelper(args,55000);
 async function runHelper(args, timeout=12000) {
@@ -815,6 +815,7 @@ export default class Direct extends View {
           (_, cx) => { this.limit += 60; cx.notify(); }, t))));
   }
   imageCopy(item) {
+    if (!imageClipboard()) return;
     const asset=item.asset;
     if (asset?.kind!=="image" || !this.media.states.get(asset.id)?.picture) return;
     const place=this.place;

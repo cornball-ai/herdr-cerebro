@@ -95,4 +95,4 @@ Cerebro is licensed under AGPL-3.0-or-later. The layout adapts Herdr App's
 main layout with a Cerebro sidebar, tab bar and conversation stack. See
 LICENSE and the license and modification notices inside the mods.
 
-Package version 0.0.1-dev82.
+Package version 0.0.1-dev84.

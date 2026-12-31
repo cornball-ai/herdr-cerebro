@@ -5,10 +5,10 @@ import Settings from "./settings.js";
 import { symbol } from "./emoji.js";
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex, Input, InputState } from "gpui-base";
-import { appHome, checking, closeOverlay, exec, openOverlay, props, run,
+import { helperPath as helper } from "./desktop.js";
+import { checking, closeOverlay, exec, openOverlay, props, run,
   setShared, spaces, theme, updates, writeTextFile } from "herdr";
 
-const helper = () => appHome() + "/private-room/helper";
 const icon = name => svg("mods/workspace-chrome/" + name + ".svg").size(15).flex_none();
 const choices = [
   ["public","Public rooms","Use the homeserver for public, unencrypted rooms only."],
