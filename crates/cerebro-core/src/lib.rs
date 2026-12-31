@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 //! Services shared by Matrix, Agent Chat and replide.
+#![cfg_attr(not(windows), forbid(unsafe_code))]
 #[cfg(all(feature = "desktop", target_os = "linux"))]
 pub mod audio;
 #[cfg(all(feature = "desktop", target_os = "linux"))]
@@ -13,6 +14,8 @@ pub mod draft;
 pub mod files;
 #[cfg(unix)]
 pub mod gallery;
+#[cfg(windows)]
+pub use windows::gallery;
 #[cfg(feature = "desktop")]
 pub mod herdr;
 #[cfg(feature = "desktop")]
@@ -71,8 +74,16 @@ fn resolve_gallery() -> Result<Option<PathBuf>> {
         return Ok(None);
     }
     let home = exe.parent().and_then(Path::parent).ok_or(IO)?;
+    #[cfg(windows)]
+    let normalized = windows::profile(home)?;
+    #[cfg(windows)]
+    let home = normalized.as_path();
     let managed = managed_home()?;
-    if home == managed || managed.canonicalize().is_ok_and(|p| p == home) {
+    if home == managed
+        || managed
+            .canonicalize()
+            .is_ok_and(|p| home.canonicalize().is_ok_and(|actual| actual == p))
+    {
         return Ok(None);
     }
     check_marker(home)?;
@@ -88,19 +99,13 @@ pub fn check_activation() -> Result<()> {
     Ok(())
 }
 
-#[cfg(windows)]
-fn check_marker(_home: &Path) -> Result<()> {
-    // Standalone readers need no marker. Never accept a Gallery helper
-    // on Windows until the installer can validate Windows profile ACLs.
-    Err("Gallery profile installation is not available on Windows yet.")
-}
-
-#[cfg(unix)]
 fn check_marker(home: &Path) -> Result<()> {
     gallery::check_dir(home, gallery::Access::Stock)?;
     let private = home.join("private-room");
     gallery::check_dir(&private, gallery::Access::Private)?;
     let receipt = private.join("gallery.json");
+    #[cfg(windows)]
+    windows::open_regular(&receipt)?;
     if !receipt.symlink_metadata().is_ok_and(|meta| meta.is_file()) {
         return Err(IO);
     }

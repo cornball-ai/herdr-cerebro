@@ -278,16 +278,18 @@ pub fn control(action: &str, arg: Option<&str>) -> Result<Value> {
         _ => Err(CHANGED),
     }
 }
-#[cfg(any(unix, test))]
 fn valid(text: &str) -> bool {
     !text.trim().is_empty()
         && text.len() <= 16384
         && !text.chars().any(|c| c.is_control() && c != '\n')
 }
-#[cfg(unix)]
 pub fn send(id: Result<&str>) -> Result<Value> {
     use crate::transfer;
     use cerebro_core::draft;
+    #[cfg(windows)]
+    if cerebro_core::gallery_home()?.is_none() {
+        return Err("Use Terminal to reply on this desktop.");
+    }
     let mut data = draft::take_body(id?)?;
     let pin: Pin = serde_json::from_value(data["pin"].take()).map_err(|_| CHANGED)?;
     let mut text = data["text"].as_str().ok_or(CHANGED)?.to_owned();

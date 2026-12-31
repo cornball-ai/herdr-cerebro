@@ -25,10 +25,10 @@ pub fn runtime() -> Result<PathBuf> {
     // Use the per-user known folder, never an inherited shared TMP or TEMP.
     let base = directories::BaseDirs::new().ok_or(PRIVATE)?;
     let root = base.data_local_dir();
-    crate::windows::directory(root).map_err(|_| PRIVATE)?;
+    crate::windows::private_directory(root).map_err(|_| PRIVATE)?;
     let dir = root.join("CerebroRun");
     crate::ensure(&dir)?;
-    crate::windows::directory(&dir).map_err(|_| PRIVATE)?;
+    crate::windows::private_directory(&dir).map_err(|_| PRIVATE)?;
     Ok(dir)
 }
 

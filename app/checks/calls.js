@@ -5,6 +5,7 @@ import { theme } from "herdr";
 import Direct from "./direct.js";
 import { imageSize, PictureView } from "./media.js";
 import { helperPath, imageClipboard } from "./desktop.js";
+import { canReply, useGalleryHelper } from "./modes.js";
 
 function checkImageViewer(cx) {
   if (!imageClipboard("linux") || imageClipboard("macos") || imageClipboard("windows"))
@@ -87,6 +88,9 @@ export default class CallCheck extends Direct {
   shown() { return true; }
   init(p,cx) {
     super.init(p,cx);
+    if (canReply("windows") || !canReply("macos")) throw Error("Standalone chat permissions");
+    useGalleryHelper();
+    if (!canReply("windows")) throw Error("Missing Windows add-on composer");
     checkReadVisibility();
     this.viewers=checkImageViewer(cx);
     checkComposeShortcut();

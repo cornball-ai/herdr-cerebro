@@ -5,7 +5,7 @@ import { AgentHistory, readFailure, installOnHost } from "./history.js";
 import { pendingInputs } from "./pending.js";
 import { View, div } from "gpui-kit";
 import { v_flex } from "gpui-base";
-import { selected, showing, helper, thread, target, sameTarget, providerName } from "./modes.js";
+import { selected, showing, helper, thread, target, sameTarget, providerName, canReply } from "./modes.js";
 import { Composer } from "./composer.js";
 import { Conversation, messageDraft, composeHint } from "./conversation.js";
 import { settings, terminalRows, agents, spaces, focused, theme, run, checking, props, shared, setShared, window, writeTextFile } from "herdr";
@@ -379,7 +379,7 @@ export default class AgentChat extends View {
     });
   }
   composer() {
-    if (window()?.platform === "windows") return null;
+    if (!canReply()) return null;
     return this.draftKey && {tools:this.tools, key:this.draftKey, upload:!!this.pin?.machine, input:this.draft, sending:!!this.sending,
       submit:(_, cx) => this.send(cx),
       resize:this.dock && ((size, cx) => {
@@ -420,7 +420,7 @@ export default class AgentChat extends View {
   }
   render(cx) {
     const t = theme();
-    const hint = window()?.platform === "windows" ? "Use Terminal to reply on Windows." : composeHint;
+    const hint = canReply() ? composeHint : "Use Terminal to reply on Windows.";
     if (this.dock) {
       this.bind(cx);
       const composer = this.composer();

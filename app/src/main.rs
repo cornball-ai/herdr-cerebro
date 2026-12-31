@@ -4,29 +4,38 @@
 #[cfg(not(any(feature = "matrix", feature = "agent-chat", feature = "replide")))]
 compile_error!("Enable matrix, agent-chat or replide.");
 
-#[cfg(unix)]
+#[cfg(any(
+    unix,
+    all(feature = "matrix", feature = "agent-chat", not(feature = "replide"))
+))]
 mod assets;
 #[cfg(unix)]
 mod development;
-#[cfg(all(
-    unix,
-    feature = "matrix",
-    feature = "agent-chat",
-    not(feature = "replide")
-))]
+#[cfg(all(feature = "matrix", feature = "agent-chat", not(feature = "replide")))]
 mod gallery;
 #[cfg(unix)]
 mod launch;
-#[cfg(unix)]
+#[cfg(any(
+    unix,
+    all(feature = "matrix", feature = "agent-chat", not(feature = "replide"))
+))]
 mod layout;
 #[cfg(unix)]
 mod onboarding;
-#[cfg(unix)]
+#[cfg(any(
+    unix,
+    all(feature = "matrix", feature = "agent-chat", not(feature = "replide"))
+))]
 mod shortcuts;
 
 use cerebro_core::Result;
 #[cfg(unix)]
-use cerebro_core::{IO, app_home, ensure, read_json, save, write};
+use cerebro_core::save;
+#[cfg(any(
+    unix,
+    all(feature = "matrix", feature = "agent-chat", not(feature = "replide"))
+))]
+use cerebro_core::{IO, app_home, ensure, read_json, write};
 use serde_json::{Value, json};
 use std::io::IsTerminal;
 
@@ -83,24 +92,14 @@ fn main() {
             eprintln!("On macOS, install Herdr first, then run ./cerebro --install-herdr.");
             std::process::exit(2);
         }
-        // Do not touch a Windows profile before native permissions can be checked.
         #[cfg(windows)]
-        None
-        | Some(
-            "--install" | "--core" | "--separate" | "--dev" | "--install-herdr"
-            | "--uninstall-herdr" | "--export-herdr" | "--gallery-check",
-        ) => {
-            eprintln!("The Windows Herdr installer is not available yet.");
+        None | Some("--install" | "--core" | "--separate" | "--dev") => {
+            eprintln!("On Windows, install Herdr first, then run .\\cerebro.exe --install-herdr.");
             std::process::exit(2);
         }
         #[cfg(all(windows, feature = "matrix"))]
         Some("--room-placeholder") => std::thread::sleep(std::time::Duration::from_secs(20)),
-        #[cfg(all(
-            unix,
-            feature = "matrix",
-            feature = "agent-chat",
-            not(feature = "replide")
-        ))]
+        #[cfg(all(feature = "matrix", feature = "agent-chat", not(feature = "replide")))]
         Some(
             action @ ("--install-herdr" | "--uninstall-herdr" | "--export-herdr"
             | "--gallery-check"),

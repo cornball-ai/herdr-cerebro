@@ -12,7 +12,7 @@ mod compose;
 mod setup;
 #[cfg(all(feature = "reader", target_os = "linux"))]
 mod speech;
-#[cfg(all(feature = "reader", unix))]
+#[cfg(feature = "reader")]
 mod transfer;
 
 #[cfg(feature = "reader")]
@@ -40,7 +40,6 @@ pub fn read_command(
                 other => other,
             }
         }
-        #[cfg(unix)]
         "--compose" => compose::send(args.next().as_deref().ok_or("Missing draft.")),
         "--check-agent" | "--branch" | "--stop" => compose::control(action, args.next().as_deref()),
         _ => cerebro_core::composer(action, args.next().as_deref()),

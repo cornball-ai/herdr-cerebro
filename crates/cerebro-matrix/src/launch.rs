@@ -130,7 +130,10 @@ fn show(app: &App<'_>, path: &Path, title: &str) -> Result<Target> {
         let argv = json!(["/bin/sleep", "20"]);
         #[cfg(windows)]
         let argv = json!([
-            std::env::current_exe().map_err(|_| IO)?,
+            std::env::current_exe()
+                .map_err(|_| IO)?
+                .to_str()
+                .ok_or(IO)?,
             "--room-placeholder"
         ]);
         let result = app.command(

@@ -18,13 +18,28 @@ const CONFLICT: &str =
     "A local edit or name collision prevents installation. Kept the existing files.";
 const KEYS: &str = "Could not safely edit layout:cerebro. Check your Herdr keys.json.";
 const SECTION: &str = "layout:cerebro";
+#[cfg(unix)]
 const HELPER: &str = "private-room/helper";
+#[cfg(windows)]
+const HELPER: &str = "private-room/helper.exe";
 const RECORD: &str = "private-room/gallery-files.json";
 
 fn read(path: &Path) -> Result<Option<Vec<u8>>> {
     match path.symlink_metadata() {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
-        Ok(meta) if meta.is_file() => fs::read(path).map(Some).map_err(|_| IO),
+        Ok(meta) if meta.is_file() => {
+            #[cfg(windows)]
+            {
+                use std::io::Read;
+                let mut data = Vec::new();
+                cerebro_core::windows::open_regular(path)?
+                    .read_to_end(&mut data)
+                    .map_err(|_| IO)?;
+                Ok(Some(data))
+            }
+            #[cfg(unix)]
+            fs::read(path).map(Some).map_err(|_| IO)
+        }
         _ => {
             eprintln!("Unsafe path {}", path.display());
             Err(crate::assets::UNSAFE)
@@ -126,15 +141,20 @@ impl Change {
 }
 
 fn backup_root(home: &Path) -> Result<std::path::PathBuf> {
+    #[cfg(unix)]
     use std::os::unix::fs::DirBuilderExt;
     let time = SystemTime::now()
         .duration_since(SystemTime::UNIX_EPOCH)
         .map_err(|_| IO)?;
     let path = home.join(format!("cerebro-backup-{}", time.as_nanos()));
+    #[cfg(unix)]
     fs::DirBuilder::new()
         .mode(0o700)
         .create(&path)
         .map_err(|_| IO)?;
+    #[cfg(windows)]
+    fs::create_dir(&path).map_err(|_| IO)?;
+    super::check_dir(&path, super::Access::Private)?;
     Ok(path)
 }
 
@@ -161,6 +181,10 @@ fn commit(home: &Path, changes: &[Change]) -> Result<()> {
     for (i, change) in changes.iter().enumerate() {
         let operation = || {
             check_dirs(home, &change.name)?;
+            #[cfg(windows)]
+            if change.name == HELPER && change.before.is_some() {
+                cerebro_core::windows::wait_for_helper(&home.join(HELPER))?;
+            }
             if read(&home.join(&change.name))? != change.before {
                 return Err(CONFLICT);
             }

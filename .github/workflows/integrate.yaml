@@ -46,11 +46,10 @@ jobs:
       - name: Build the Matrix worker and installer with native WebRTC
         run: |
           cargo build --locked -p cerebro --bin cerebro
-          cargo test --locked -p cerebro-matrix --lib service::polling
+          cargo test --locked -p cerebro-matrix --lib -- service::polling download::tests call_video::tests
           cargo clippy --locked -p cerebro -p cerebro-matrix -p cerebro-core -p agent-chat \
             --bins --tests --no-deps -- -D warnings
       - name: Install and remove the add-on in an isolated profile
-        if: runner.os == 'macOS'
         run: node app/checks/addon-port.mjs
 
   advisories:

@@ -28,17 +28,11 @@ mod verification;
 
 // Callers validate an HTTPS sign-in URL, a saved PDF or its Downloads folder.
 // Pass one argument to the desktop opener, never a shell command.
+#[cfg(windows)]
+use cerebro_core::windows::desktop_open;
+#[cfg(unix)]
 fn desktop_open(target: &std::ffi::OsStr) -> std::io::Result<()> {
     use std::process::{Command, Stdio};
-    #[cfg(windows)]
-    let program = {
-        let root = std::env::var_os("SystemRoot")
-            .map(std::path::PathBuf::from)
-            .filter(|root| cerebro_core::windows::local(root))
-            .ok_or(std::io::ErrorKind::NotFound)?;
-        root.join("explorer.exe")
-    };
-    #[cfg(unix)]
     let program = if cfg!(target_os = "macos") {
         "/usr/bin/open"
     } else {

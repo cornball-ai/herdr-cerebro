@@ -107,6 +107,10 @@ mod tests {
         fs::write(&file, b"hello").map_err(|_| INVALID)?;
         let meta = inspect(&file)?;
         assert_eq!(read(&meta)?.1, b"hello");
+        fs::write(&file, b"a changed photo").map_err(|_| INVALID)?;
+        assert!(read(&meta).is_err());
+        fs::write(&file, b"hello").map_err(|_| INVALID)?;
+        let meta = inspect(&file)?;
         fs::rename(&file, dir.join("old")).map_err(|_| INVALID)?;
         fs::write(&file, b"world").map_err(|_| INVALID)?;
         assert!(read(&meta).is_err());

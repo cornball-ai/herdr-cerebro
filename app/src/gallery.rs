@@ -8,8 +8,10 @@ mod install;
 use crate::{IO, Result, app_home, read_json};
 use cerebro_core::gallery::{Access, check_dir};
 use files::VERSION;
+#[cfg(unix)]
+use std::fs;
 use std::{
-    env, fs,
+    env,
     path::{Path, PathBuf},
 };
 
@@ -18,7 +20,10 @@ const USAGE: &str =
 const PROFILE: &str = "Select an existing stock Herdr directory with --home /absolute/path.";
 const MARKER: &str = "private-room/gallery.json";
 const LAUNCHER: &str = "private-room/launcher.json";
+#[cfg(unix)]
 const MOVED: &str = "The Cerebro package moved or is incomplete. Run ./cerebro --install-herdr from the complete package, then restart Herdr.";
+#[cfg(windows)]
+const MOVED: &str = "Cerebro needs the complete package in a private folder. Stage it under LocalAppData and run cerebro.exe --install-herdr there.";
 
 fn package(launcher: &Path) -> Result<()> {
     package_files(
@@ -29,27 +34,41 @@ fn package(launcher: &Path) -> Result<()> {
 }
 
 fn package_files(launcher: &Path, entry: &str, player: bool) -> Result<()> {
-    use std::os::unix::fs::PermissionsExt;
     let root = launcher
         .parent()
         .filter(|_| launcher.is_absolute() && launcher.ends_with(entry))
         .ok_or(MOVED)?;
+    #[cfg(windows)]
+    {
+        cerebro_core::windows::private_directory(root).map_err(|_| MOVED)?;
+        cerebro_core::windows::private_directory(&root.join("bin")).map_err(|_| MOVED)?;
+    }
+    let mut names = vec![entry, "bin/chat-observer", "bin/chat-branch"];
+    if player {
+        names.push("cerebro-media");
+    }
     if root.join("bin").is_symlink()
-        || [entry, "bin/chat-observer", "bin/chat-branch"]
-            .into_iter()
-            .chain(player.then_some("cerebro-media"))
-            .any(|name| {
-                !root
-                    .join(name)
+        || names.into_iter().any(|name| {
+            let path = root.join(name);
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt;
+                !path
                     .symlink_metadata()
                     .is_ok_and(|meta| meta.is_file() && meta.permissions().mode() & 0o111 != 0)
-            })
+            }
+            #[cfg(windows)]
+            {
+                cerebro_core::windows::private_file(&path.with_extension("exe")).is_err()
+            }
+        })
     {
         return Err(MOVED);
     }
     Ok(())
 }
 
+#[cfg(unix)]
 #[test]
 fn mac_install_uses_the_cli_and_both_tools_without_the_linux_launcher() -> Result<()> {
     let dir = env::temp_dir().join(uuid::Uuid::new_v4().to_string());
@@ -108,9 +127,12 @@ impl Options {
             env::home_dir(),
         )?;
 
+        #[cfg(unix)]
         if !home.is_absolute() || home.canonicalize().as_ref().ok() != Some(&home) {
             return Err(PROFILE);
         }
+        #[cfg(windows)]
+        let home = cerebro_core::windows::profile(&home).map_err(|_| PROFILE)?;
         // Damaged UI folders must not prevent revocation. Removal checks
         // each path separately and never follows links into another tree.
         check_dir(&home, Access::Stock)?;
@@ -124,7 +146,9 @@ impl Options {
             }
         }
         if home == managed
-            || managed.canonicalize().is_ok_and(|path| path == home)
+            || managed
+                .canonicalize()
+                .is_ok_and(|path| home.canonicalize().is_ok_and(|p| p == path))
             || (!self.remove && !home.join("layouts/main.json").is_file())
             || home.join("private-room/installed.json").exists()
         {
@@ -178,8 +202,12 @@ pub fn run(action: &str, mut args: impl Iterator<Item = String>) -> Result<()> {
     if action == "--gallery-check" {
         let home = cerebro_core::gallery_home()?.ok_or(PROFILE)?;
         let receipt: serde_json::Value = read_json(&home.join(MARKER))?;
-        if args.next().as_deref() != Some(VERSION)
-            || args.next().as_deref() != home.to_str()
+        let version = args.next();
+        let expected = args.next().map(PathBuf::from);
+        #[cfg(windows)]
+        let expected = expected.and_then(|p| cerebro_core::windows::profile(&p).ok());
+        if version.as_deref() != Some(VERSION)
+            || expected.as_ref() != Some(&home)
             || receipt["version"] != VERSION
             || args.next().is_some()
         {
@@ -208,7 +236,11 @@ pub fn run(action: &str, mut args: impl Iterator<Item = String>) -> Result<()> {
     }
     let options = Options::parse(action == "--uninstall-herdr", args)?;
     let home = options.resolve()?;
+    #[cfg(windows)]
+    let _lock = cerebro_core::windows::profile_lock(&home)?;
+    #[cfg(unix)]
     let lock = fs::File::open(&home).map_err(|_| IO)?;
+    #[cfg(unix)]
     lock.try_lock()
         .map_err(|_| "Another installation is using this Herdr profile.")?;
     println!("Herdr profile {}", home.display());

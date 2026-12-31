@@ -3,12 +3,9 @@
 
 use cerebro_core::{Result, draft, files};
 use serde_json::{Value, json};
-use std::{
-    fs,
-    io::Write,
-    os::unix::fs::{DirBuilderExt, OpenOptionsExt},
-    path::PathBuf,
-};
+#[cfg(unix)]
+use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
+use std::{fs, io::Write, path::PathBuf};
 use uuid::Uuid;
 
 const TRANSFER: &str = "File transfer failed. Check the agent host.";
@@ -28,13 +25,20 @@ impl Drop for Transfer {
 pub fn transfer(address: &str, selection: &Value) -> Result<String> {
     let (name, data) = files::read(selection)?;
     let dir = draft::runtime()?.join(Uuid::new_v4().to_string());
+    #[cfg(unix)]
     fs::DirBuilder::new()
         .mode(0o700)
         .create(&dir)
         .map_err(|_| TRANSFER)?;
+    #[cfg(windows)]
+    fs::create_dir(&dir).map_err(|_| TRANSFER)?;
     let copy = Transfer(dir.join(name));
-    let mut file = fs::OpenOptions::new()
-        .mode(0o600)
+    #[cfg(windows)]
+    cerebro_core::windows::private_directory(&dir)?;
+    let mut options = fs::OpenOptions::new();
+    #[cfg(unix)]
+    options.mode(0o600);
+    let mut file = options
         .create_new(true)
         .write(true)
         .open(&copy.0)

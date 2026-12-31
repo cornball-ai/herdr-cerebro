@@ -2,11 +2,15 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 //! Disabled features keep the list of owned paths, without embedding their payloads.
+#[cfg(unix)]
 use cerebro_core::{IO, Result, ensure, process::sha256, save, write};
+#[cfg(unix)]
 use std::collections::BTreeMap;
+#[cfg(unix)]
 use std::{fs, path::Path};
 
 pub const UNSAFE: &str = "Cerebro found an unexpected link or reader in this profile.";
+#[cfg(unix)]
 const CONFLICT: &str = "A local Cerebro mod has edits. Left it unchanged.";
 
 #[cfg(feature = "agent-chat")]
@@ -27,10 +31,12 @@ macro_rules! asset {
     }};
 }
 
+#[cfg(unix)]
 const HELPERS: &[(&str, bool)] = &[
     ("cerebro-agent/reader", cfg!(feature = "agent-chat")),
     ("replide/helper", cfg!(feature = "replide")),
 ];
+#[cfg(unix)]
 const TARGET: &str = "../../private-room/helper";
 
 type File = (&'static str, Option<&'static [u8]>);
@@ -235,6 +241,7 @@ static MODS: &[(&str, &[File])] = &[
     ),
 ];
 
+#[cfg(unix)]
 fn contents(path: &Path) -> Result<Option<Vec<u8>>> {
     if path.is_symlink() {
         return Err(UNSAFE);
@@ -246,6 +253,7 @@ fn contents(path: &Path) -> Result<Option<Vec<u8>>> {
     }
 }
 
+#[cfg(unix)]
 fn package_logo(exe: &Path) -> Result<Option<Vec<u8>>> {
     if !cfg!(feature = "matrix") {
         return Ok(None);
@@ -296,6 +304,7 @@ pub fn gallery_files() -> impl Iterator<Item = (&'static str, &'static str, &'st
     })
 }
 
+#[cfg(unix)]
 fn recognized(
     installed: &BTreeMap<String, String>,
     earlier: &BTreeMap<String, String>,
@@ -306,6 +315,7 @@ fn recognized(
 }
 
 // Validate every path even if a different part of the profile has edits.
+#[cfg(unix)]
 pub fn check_links(home: &Path, private: &Path) -> Result<()> {
     let mods = home.join("mods");
     if mods.is_symlink()
@@ -334,6 +344,7 @@ pub fn check_links(home: &Path, private: &Path) -> Result<()> {
     Ok(())
 }
 
+#[cfg(unix)]
 pub fn install(home: &Path, private: &Path, exe: &Path) -> Result<()> {
     let mods = home.join("mods");
     let logo = package_logo(exe)?;
@@ -423,7 +434,7 @@ pub fn install(home: &Path, private: &Path, exe: &Path) -> Result<()> {
     Ok(())
 }
 
-#[cfg(test)]
+#[cfg(all(test, unix))]
 mod tests {
     use super::*;
 

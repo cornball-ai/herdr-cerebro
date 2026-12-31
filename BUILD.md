@@ -452,21 +452,15 @@ The staging script never edits your current profile. Use Terminal to
 reply on Windows. Dictation, speech playback, image paste and automatic
 setup of remote Linux tools still require a Linux desktop.
 
-## Check the macOS Matrix add-on
+## Build the add-on on macOS or Windows
 
-On a Mac with Xcode command line tools, check the Rust code for the combined
-add-on and its tests. The command skips the native WebRTC build. It produces
-no executable.
+Use Xcode command line tools on macOS or the MSVC toolchain with C++ build
+tools on Windows. Keep `DOCS_RS` unset. Cargo downloads the LiveKit WebRTC
+SDK for the native build. Use these binaries only for development. The Linux
+release has separate codec and redistribution checks.
 
-```sh
-DOCS_RS=1 cargo check --locked -p cerebro -p cerebro-matrix --bins --tests
-```
-
-For a local test build, keep `DOCS_RS` unset. Cargo downloads the LiveKit
-WebRTC SDK unless you set `LK_CUSTOM_WEBRTC` to a matching local SDK.
-Use these binaries only for development. The Linux release has its own
-codec and redistribution checks. The following check installs into a temporary
-Herdr profile, checks both tools, then uninstalls. It never opens an account.
+Run these commands from the source checkout. The last one installs into a
+temporary Herdr profile, checks both tools, then uninstalls. It never signs in.
 
 ```sh
 cargo build --locked -p agent-chat --features reader --bins
@@ -474,13 +468,38 @@ cargo build --locked -p cerebro --bin cerebro
 node app/checks/addon-port.mjs
 ```
 
-The Mac layout uses `cerebro`, `bin/chat-observer` and `bin/chat-branch`.
-Use `--install-herdr` with an existing Herdr profile. The helper looks for
-`herdr-app` on PATH and in `~/.local/bin`, then checks for Herdr.app in
-`~/Applications` and `/Applications`. Save audio and video attachments to
-Downloads for playback. Images open in the viewer. Use + to attach a file.
-Native sign-in, calls and Keychain access still need testing. The Windows
-Matrix worker and installer are still in development.
+To try it in Herdr, start Herdr once and close it. Stage the 3 programs in
+a new folder. Keep the folder in place while the add-on is installed.
+
+On macOS, the helper looks for `herdr-app` on PATH and in `~/.local/bin`,
+then checks for Herdr.app in `~/Applications` and `/Applications`.
+
+```sh
+dest="$HOME/cerebro-test"
+node app/scripts/stage-addon.mjs target/debug "$dest"
+"$dest/cerebro" --install-herdr --dry-run
+```
+
+On Windows, use PowerShell. The default Herdr profile is
+`%USERPROFILE%\.config\herdr-app` unless you set `HERDR_APP_HOME` or
+`XDG_CONFIG_HOME`. Keep both the package and Herdr profile private
+to your account, SYSTEM and Administrators. The installer rejects shared
+folders, including folders that give other users read-only access.
+
+```powershell
+$dest = Join-Path $env:LOCALAPPDATA cerebro-test
+node app/scripts/stage-addon.mjs target/debug $dest
+& "$dest\cerebro.exe" --install-herdr --dry-run
+```
+
+Review the paths, then repeat the last command with `--backup` in place of
+`--dry-run`. Restart Herdr and press Ctrl+Shift+L until Cerebro appears.
+To remove it, close Herdr and run the same program with `--uninstall-herdr`.
+
+Save audio and video attachments to Downloads for playback. Images open in
+the viewer. Use + to attach a file. The add-on can send Agent Chat replies
+only when Core can verify the foreground agent. Native Matrix sign-in,
+credential storage, calls and interactive Herdr use still need testing.
 
 ## How it works
 

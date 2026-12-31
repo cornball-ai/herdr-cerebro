@@ -117,6 +117,10 @@ export async function thread(pin, session) {
   return helper(["--thread", pin.machine, pin.provider, pin.source, session]);
 }
 
+export function canReply(platform=window()?.platform) {
+  return !standalone || platform !== "windows";
+}
+
 export function hasDock() {
-  return window()?.platform !== "windows" && !!find(layout(), "cerebro-compose");
+  return canReply() && !!find(layout(), "cerebro-compose");
 }

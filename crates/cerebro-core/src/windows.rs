@@ -7,9 +7,109 @@ use crate::{IO, Result};
 use std::{
     fs::{self, File},
     os::windows::fs::{MetadataExt, OpenOptionsExt},
-    path::{Component, Path, Prefix},
+    path::{Component, Path, PathBuf, Prefix},
 };
 use winapi_util::file;
+
+// Keep the Win32 interface private and the rest of the crate safe Rust.
+#[allow(unsafe_code)]
+mod native;
+pub use native::desktop_open;
+
+pub mod gallery {
+    use super::*;
+
+    pub enum Access {
+        Stock,
+        Private,
+        Revoke,
+    }
+
+    // All three must be private. There is no legacy Windows profile.
+    pub fn check_dir(path: &Path, _: Access) -> Result<()> {
+        match path.symlink_metadata() {
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+            Err(_) => Err(IO),
+            Ok(_) => private_directory(path),
+        }
+    }
+}
+
+const PRIVATE: &str = "Choose a local Windows folder owned by your account and private to it.";
+
+pub fn private_directory(path: &Path) -> Result<()> {
+    directory(path)?;
+    let dir = File::options()
+        .read(true)
+        .custom_flags(OPEN_REPARSE | BACKUP_SEMANTICS)
+        .open(path)
+        .map_err(|_| PRIVATE)?;
+    let meta = dir.metadata().map_err(|_| PRIVATE)?;
+    if !meta.is_dir() || !ordinary(&meta) || !native::private(&dir) {
+        return Err(PRIVATE);
+    }
+    Ok(())
+}
+
+// Reject junctions before resolving short names, drive case and separators.
+// Keep the regular drive path Herdr uses, without Rust's verbatim prefix.
+pub fn profile(path: &Path) -> Result<PathBuf> {
+    if !local(path) {
+        return Err(IO);
+    }
+    for parent in path.ancestors() {
+        directory(parent)?;
+    }
+    let resolved = path.canonicalize().map_err(|_| IO)?;
+    let text = resolved.to_str().ok_or(IO)?;
+    let normal = PathBuf::from(text.strip_prefix(r"\\?\").unwrap_or(text));
+    directory(&normal)?;
+    Ok(normal)
+}
+
+pub fn private_file(path: &Path) -> Result<()> {
+    if native::private(&open_regular(path)?) {
+        Ok(())
+    } else {
+        Err(PRIVATE)
+    }
+}
+
+// Exclude other writers while permitting profile checks and Explorer reads.
+// No lock file is created, including during a dry run.
+pub fn profile_lock(path: &Path) -> Result<File> {
+    const FILE_ADD_FILE: u32 = 2;
+    const SHARE_READ: u32 = 1;
+    File::options()
+        .access_mode(FILE_ADD_FILE)
+        .share_mode(SHARE_READ)
+        .custom_flags(OPEN_REPARSE | BACKUP_SEMANTICS)
+        .open(path)
+        .map_err(|_| "Close Herdr and any other installer using this profile.")
+}
+
+// The installer has removed the activation marker. An idle worker notices
+// within one second. Never kill a process with an active call or upload.
+pub fn wait_for_helper(path: &Path) -> Result<()> {
+    use std::time::{Duration, Instant};
+    let start = Instant::now();
+    loop {
+        match File::options()
+            .write(true)
+            .custom_flags(OPEN_REPARSE)
+            .open(path)
+        {
+            Ok(_) => return Ok(()),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+            Err(_) if start.elapsed() < Duration::from_secs(5) => {
+                std::thread::sleep(Duration::from_millis(100));
+            }
+            Err(_) => return Err("Close Herdr and finish any calls or transfers, then try again."),
+        }
+    }
+}
+
+const BACKUP_SEMANTICS: u32 = 0x0200_0000;
 
 const REPARSE: u32 = 0x400;
 const OPEN_REPARSE: u32 = 0x0020_0000;

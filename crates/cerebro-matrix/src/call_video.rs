@@ -5,13 +5,9 @@
 //! Keep encoding off the call controls socket. A slow reader skips frames.
 use crate::{IO, Result, app_home, service::worker_dir};
 use serde_json::{Value, json};
-use std::{
-    collections::VecDeque,
-    fs,
-    path::{Path, PathBuf},
-    sync::Arc,
-    time::Duration,
-};
+#[cfg(unix)]
+use std::path::PathBuf;
+use std::{collections::VecDeque, fs, path::Path, sync::Arc, time::Duration};
 use tokio::sync::{mpsc, watch};
 use twayblade_core::calls::{CallState, CallVideoTrack, Participant, VideoSource};
 use twayblade_media::{LatestFrame, VideoFrame, VideoTracks};
@@ -165,11 +161,16 @@ impl View {
 }
 
 struct Picture {
+    #[cfg(unix)]
     path: PathBuf,
+    #[cfg(unix)]
     link: PathBuf,
+    #[cfg(windows)]
+    _temporary: fs::File,
     info: Value,
 }
 
+#[cfg(unix)]
 impl Drop for Picture {
     fn drop(&mut self) {
         let _ = fs::remove_file(&self.link);
@@ -178,17 +179,39 @@ impl Drop for Picture {
 }
 
 impl Picture {
+    #[cfg(windows)]
+    fn create(_runtime: &Path, profile: &Path, frame: &VideoFrame, size: u32) -> Result<Self> {
+        use std::os::windows::fs::OpenOptionsExt;
+        // A normal Windows account may not create symlinks. Keep the only
+        // copy in the private profile and let the OS delete it on exit.
+        const DELETE_ON_CLOSE: u32 = 0x0400_0000;
+        const TEMPORARY: u32 = 0x100;
+        let image = thumbnail(frame, size)?;
+        let name = format!("call-{}.jpg", Uuid::new_v4());
+        let mut file = fs::File::options()
+            .create_new(true)
+            .write(true)
+            .attributes(TEMPORARY)
+            .custom_flags(DELETE_ON_CLOSE)
+            .open(profile.join(&name))
+            .map_err(|_| IO)?;
+        image::codecs::jpeg::JpegEncoder::new_with_quality(&mut file, 78)
+            .encode_image(&image)
+            .map_err(|_| IO)?;
+        Ok(Self {
+            _temporary: file,
+            info: json!({"file":name,"width":image.width(),"height":image.height()}),
+        })
+    }
+
+    #[cfg(unix)]
     fn create(runtime: &Path, profile: &Path, frame: &VideoFrame, size: u32) -> Result<Self> {
-        #[cfg(unix)]
         use std::os::unix::fs::{OpenOptionsExt, symlink};
-        #[cfg(windows)]
-        use std::os::windows::fs::symlink_file as symlink;
         let image = thumbnail(frame, size)?;
         let name = format!("call-{}.jpg", Uuid::new_v4());
         let path = runtime.join(&name);
         let link = profile.join(&name);
         let mut options = fs::File::options();
-        #[cfg(unix)]
         options.mode(0o600);
         let mut file = options
             .create_new(true)
@@ -234,9 +257,12 @@ pub fn cleanup(runtime: &Path, profile: &Path) {
                 continue;
             }
             let path = entry.path();
-            if (dir == runtime && entry.file_type().is_ok_and(|kind| kind.is_file()))
-                || (dir == profile && fs::read_link(&path).is_ok_and(|p| p == runtime.join(name)))
-            {
+            #[cfg(unix)]
+            let stale = (dir == runtime && entry.file_type().is_ok_and(|kind| kind.is_file()))
+                || (dir == profile && fs::read_link(&path).is_ok_and(|p| p == runtime.join(name)));
+            #[cfg(windows)]
+            let stale = cerebro_core::windows::open_regular(&path).is_ok();
+            if stale {
                 let _ = fs::remove_file(path);
             }
         }
@@ -416,6 +442,28 @@ mod tests {
         assert!(!local.is_symlink() && !remote.is_symlink());
         assert!(fs::read_dir(runtime).map_err(|_| IO)?.next().is_none());
         fs::write(home.join("success"), []).map_err(|_| IO)
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn preview_is_readable_and_disappears_on_close_without_symlinks() -> Result<()> {
+        let dir = std::env::temp_dir().join(Uuid::new_v4().to_string());
+        crate::ensure(&dir)?;
+        let picture = Picture::create(&dir, &dir, &frame(90)?, 512)?;
+        let file = dir.join(picture.info["file"].as_str().ok_or(IO)?);
+        assert!(!file.is_symlink());
+        assert_eq!(image::image_dimensions(&file).map_err(|_| IO)?, (1, 2));
+        drop(picture);
+        assert!(!file.exists());
+        let runtime = dir.join("runtime");
+        crate::ensure(&runtime)?;
+        fs::write(&file, b"interrupted").map_err(|_| IO)?;
+        let other = dir.join("call-portrait.jpg");
+        fs::write(&other, b"keep").map_err(|_| IO)?;
+        cleanup(&runtime, &dir);
+        assert!(!file.exists());
+        assert!(other.is_file());
+        fs::remove_dir_all(dir).map_err(|_| IO)
     }
 
     #[cfg(unix)]

@@ -37,6 +37,7 @@ test("the reader finds the packaged observer without a shell or PATH", t => {
   const ticket = JSON.parse(run(reader, "--ticket"));
   if (process.platform === "win32") {
     assert.match(ticket.error, /Use Terminal/);
+    assert.match(JSON.parse(run(reader,"--compose","test")).error, /Use Terminal/);
     assert.equal(ticket.dir, undefined);
   } else {
     // Exercise the private file handoff without sending anything to Core.

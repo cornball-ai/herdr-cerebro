@@ -76,7 +76,7 @@ pub(crate) fn worker_dir() -> Result<std::path::PathBuf> {
     }
     crate::ensure(&scoped)?;
     #[cfg(windows)]
-    cerebro_core::windows::directory(&scoped)?;
+    cerebro_core::windows::private_directory(&scoped)?;
     Ok(scoped)
 }
 

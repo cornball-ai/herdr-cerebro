@@ -200,6 +200,7 @@ fn list_setting(tree: &mut Value) -> bool {
     true
 }
 
+#[cfg_attr(windows, allow(dead_code))] // Only the managed launcher upgrades an existing layout.
 pub fn prepare(home: &Path) -> Result<Option<Value>> {
     let out = home.join("layouts/cerebro.json");
     if out.try_exists().map_err(|_| BAD)? {
