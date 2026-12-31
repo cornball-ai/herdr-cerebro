@@ -1,0 +1,9 @@
+{
+  "place": "none",
+  "focusable": true,
+  "overlay": { "width": 200, "height": 36 },
+  "palette": [
+    { "title": "replide: Script above terminal", "command": "mod.open",
+      "args": { "name": "replide" }, "words": "RStudio R REPL editor console selection" }
+  ]
+}

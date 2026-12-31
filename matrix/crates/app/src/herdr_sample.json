@@ -1,0 +1,18 @@
+{
+  "status": "ok",
+  "messages": [
+    {"role":"user","text":"What changed in the list?"},
+    {"role":"assistant","text":"Human conversations now appear alongside agent rooms."}
+  ],
+  "event": {
+    "type": "m.room.message",
+    "content": {
+      "msgtype":"m.text","body":"Read settings. Human conversations now appear alongside agent rooms.",
+      "org.agentteams.run":{"version":"1","blocks":[
+        {"type":"tool_call","tool_call_id":"sample-read","tool_name":"Read settings","status":"succeeded",
+         "arguments":{"path":"preferences.json"},"result":"Message previews enabled."},
+        {"type":"text","text":"Human conversations now appear alongside agent rooms."}
+      ]}
+    }
+  }
+}

@@ -1,0 +1,18 @@
+# SPDX-FileCopyrightText: 2026-Present cornball.ai
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+[package]
+name = "cerebro-launcher"
+version = "0.0.1-dev02"
+license = "AGPL-3.0-or-later"
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "open-chat"
+path = "src/main.rs"
+
+# Set the preview's private Unix umask before exec.
+[lints.rust]
+unused_must_use = "warn"

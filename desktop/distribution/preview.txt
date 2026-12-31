@@ -1,0 +1,69 @@
+Linux x86-64 desktop preview, 2026-12-16, build 17
+Matrix beside Chat and Terminal shares new turns from this Codex or Claude session.
+Accept the invitation, then check the room topic before sending from your phone.
+The host enables agent replies for approved devices when the session accepts input.
+A read-only mirror leaves Terminal available. Switching views keeps the same Space.
+Stack two terminals. Click Script in the upper pane header or press Ctrl+Alt+R there.
+Start R below. Type in the upper editor and use Ctrl+Enter. No file is required.
+If you typed ssh below, click Copy R setup once, paste at the R prompt and press Enter.
+The setup marks this R session's prompts with its process ID. No profile changes.
+Ordinary terminal panes no longer have a second bar for Chat, Terminal and Chat Details.
+Ctrl+Enter runs a selection or runs one line and advances.
+The pane × or Ctrl+W closes Script first and keeps your terminals and draft.
+Optional local paths are under Ctrl+S (save) and Ctrl+O (load). Escape hides the path.
+Save before ending the terminal or quitting the app.
+Chat and Terminal leave the Space name in the sidebar and Chat Details.
+Hover over the Chat pane header to split right (Ctrl+Shift+O) or down (Ctrl+Shift+E).
+Terminal in a Matrix room opens a private shell in its Space. Ctrl+Shift+Space switches back.
+Tab completes input in the focused shell. Ctrl+Tab switches tabs.
+The shell stays local. Room participants cannot view or control it through the room.
+Use Ctrl+Alt+Shift+O for the camera and Ctrl+Alt+Shift+E to share the screen during a call.
+Alt+Enter and Shift+Enter insert a new line in Chat. Enter sends.
+Idle rows show local time today or the date on earlier days. Active rows show elapsed time.
+Returning to a Matrix room or thread keeps your place when the message is still loaded.
+Double-click open-chat. The welcome tour offers SSH machines and a Matrix homeserver.
+Startup and Ctrl+N open a blank Chat. Press Tab and Enter to choose an agent.
+Each conversation has one row. Selecting it opens its tab in its Space.
+Right-click an open conversation or Space for Copy Space ID and Rename Space.
+Multi-tab Spaces keep their name when you reorder tabs. Any working tab makes a Space active.
+Chat Details shows the Space name and ID. Paste an ID into Search to find its conversations.
+Avatar > Settings > Conversation list sets the row layout and inactivity cutoff (default 30 days).
+Use Show space filters for All machines, a single machine, Matrix only or Show older.
+Search and Unread include older chats. Hiding inactive rows leaves open tabs and history intact.
+Ctrl+1 through Ctrl+9 select visible rows. Use … beside Find conversations to group by Space.
+Right-click a row to hide it locally. Hidden chats lets you restore it.
+Use Select or Ctrl+click. Shift+click selects a range. Hide affects checked rows on this device.
+Open Hidden chats to select and restore rows. Escape cancels selection.
+For two direct chats with one person, you can keep this DM and hide the other.
+Hiding a row preserves both histories, open tabs, room memberships and terminal processes.
+Right-click a conversation to move its tab to another Space on the same machine.
+Ctrl+T adds a terminal tab. Ctrl+W closes a tab. Closing the last tab closes its Space.
+Ctrl+Page Up/Down cycle through tabs within a Space. Ctrl+Tab and Ctrl+Shift+Tab also work.
+Ctrl+Shift+Page Up and Ctrl+Shift+Page Down move the current tab left or right.
+Window controls share the room header when the tab strip is hidden.
+The tab strip appears at two tabs. Files and Changes start off by default.
+Ctrl+F, Ctrl+K and Ctrl+Shift+P focus Search. Sidebar options also include Run command.
+Use the button beside New Chat for All, Unread, Groups and Bots. Ctrl+1 opens the first match.
+Use the menu beside Find conversations for Hidden chats, then right-click to show a chat again.
+Avatar art and hiding are local. More offers an AI image draft on configured Matrix accounts.
+Ctrl+plus and Ctrl+minus zoom the workspace. Ctrl+0 resets zoom.
+Device verification clears a stale recovery warning. Backup access is separate in Settings.
+Ctrl+Shift+Space switches between Chat and Terminal in the focused agent pane.
+Select a live Codex or Claude row to open Chat directly on its existing terminal.
+Chat Details (Ctrl+Alt+I) shows the host, session and any linked Matrix room. Esc closes it.
+Use Chat Details > Matrix mirroring > Open Matrix room to see the shared copy.
+Human conversations use Matrix directly. Ctrl+Alt+I opens Room info there.
+In a running Codex or Claude pane, Chat follows the agent's saved messages in place.
+Codex needs Thread ID first in /statusline. Claude needs a live session record for its process.
+On SSH hosts, install bin/chat-observer in the same bundle location or on PATH.
+Expand a command or file card for the working directory and input when the agent records them.
+Chat sends through the existing terminal. Answer permissions and questions in Terminal.
+The pane view shows recent history and works without Matrix or a Cerebelo service.
+Hover labels adjust to the chat background. Key recovery and history download have separate results.
+Pinned chats stay first. Active groups people typing and agents working. Other chats follow by time.
+Search by room name, Matrix ID, peer or exact room ID. Hidden chats remain separate.
+Settings includes the Matrix account, devices and encryption.
+Claude Code 2.1.346 can resume a saved chat on its first reply.
+Available runtimes, machines, workspaces and models depend on the agent and host.
+Settings > Devices shows this session's public identity.
+Hover anywhere across a message row to show the action icons beside the bubble.

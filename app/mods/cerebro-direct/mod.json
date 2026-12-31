@@ -1,0 +1,9 @@
+{
+  "place": "none",
+  "overlay": { "kind": "popup", "at": "top", "offset": 60, "width": 700, "height": 0.78 },
+  "palette": [
+    { "title": "Search Matrix rooms…", "command": "mod.open",
+      "args": { "name": "cerebro-direct" }, "group": "Matrix",
+      "words": "find open conversation chat direct messages DM people spaces new room create invite" }
+  ]
+}

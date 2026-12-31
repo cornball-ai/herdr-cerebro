@@ -1,0 +1,18 @@
+# Modified by cornball.ai for Cerebro, 2026.
+# Set the crate license and local lint rules.
+
+[package]
+name = "ghostty-sys"
+version = "0.0.0"
+description = "Generated bindings to upstream libghostty-vt (vendor/ghostty)"
+edition.workspace = true
+license = "Apache-2.0"
+publish.workspace = true
+links = "ghostty-vt"
+
+[build-dependencies]
+bindgen = "0.72"
+
+# Generated C bindings require unsafe code.
+[lints.rust]
+unused_must_use = "warn"

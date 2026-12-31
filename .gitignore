@@ -1,0 +1,16 @@
+/target/
+**/target/
+**/.zig-cache/
+**/zig-out/
+/vendor/ghostty/zig-pkg/
+*.swp
+.DS_Store
+.env
+.env.*
+/dist/
+/dist-preview/
+/.local-tools/
+/rust-preview/
+/agents.json
+*.sqlite*
+*.db

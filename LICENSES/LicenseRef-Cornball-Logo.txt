@@ -1,0 +1,14 @@
+Cornball logo
+Copyright 2026-Present cornball.ai
+
+You may copy, display and redistribute the unchanged Cornball logo
+(server_cornball.png) as part of an unmodified official Cerebro build
+distributed by cornball.ai. In those builds the logo identifies
+cornball.ai accounts.
+
+This permission excludes forks, modified builds, independent builds and
+standalone use of the logo. cornball.ai reserves all trademark rights.
+No use may imply sponsorship or endorsement by cornball.ai.
+
+These terms apply only to the logo. The software and other assets retain
+their respective licenses.

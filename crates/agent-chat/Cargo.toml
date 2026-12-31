@@ -1,0 +1,25 @@
+# SPDX-FileCopyrightText: 2026-Present cornball.ai
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+[package]
+name = "agent-chat"
+version = "0.0.1-dev02"
+license = "AGPL-3.0-or-later"
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[features]
+reader = ["dep:cerebro-core", "dep:serde", "dep:uuid"]
+
+[dependencies]
+cerebro-core = { path = "../cerebro-core", features = ["terminal"], optional = true }
+serde = { workspace = true, optional = true }
+uuid = { workspace = true, optional = true }
+anyhow = "1"
+notify = "7"
+serde_json.workspace = true
+jiff.workspace = true
+
+[lints]
+workspace = true
